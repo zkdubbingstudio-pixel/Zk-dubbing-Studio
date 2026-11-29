@@ -56,10 +56,9 @@ export default function AdminEpisodes() {
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [duration, setDuration] = useState('24m');
   const [releaseDate, setReleaseDate] = useState('');
-  const [servers, setServers] = useState<{ name: string; provider: string; url: string }[]>([
-    { name: 'Server 1', provider: 'FileMoon', url: '' },
-    { name: 'Server 2', provider: 'VDOHide', url: '' }
-  ]);
+  const [server1Url, setServer1Url] = useState('');
+  const [server2Url, setServer2Url] = useState('');
+  const [server3Url, setServer3Url] = useState('');
   const [published, setPublished] = useState(true);
 
   const fetchData = async () => {
@@ -116,7 +115,12 @@ export default function AdminEpisodes() {
 
     setSaving(true);
     setError(null);
+
     try {
+      const cleanS1 = extractAbyssUrl(server1Url);
+      const cleanS2 = extractFileMoonUrl(server2Url);
+      const cleanS3 = extractVDOHideUrl(server3Url);
+
       // Requirements 1, 2, 3, 4, 5, 7:
       // 1. Before saving an episode, check if the selected season exists.
       // 2. If no season exists, automatically create Season 1 for that anime.
@@ -180,22 +184,19 @@ export default function AdminEpisodes() {
         thumbnailUrl: thumbnailUrl.trim(),
         duration: duration.trim() || '24m',
         releaseDate: releaseDate.trim(),
-        servers: servers.filter(s => s.url && s.url.trim() !== '').map((s, idx) => {
-          let rawUrl = s.url.trim();
-          const prov = (s.provider || 'Custom').toLowerCase();
-          let url = prov.includes('filemoon') ? extractFileMoonUrl(rawUrl) :
-                    prov.includes('vdohide') || prov.includes('vidhide') || prov.includes('streamhide') || prov.includes('fembed') ? extractVDOHideUrl(rawUrl) :
-                    rawUrl;
-          return {
-            name: `Server ${idx + 1}`,
-            provider: s.provider || 'Custom',
-            url
-          };
-        }),
-        server1Url: servers[0]?.url || '',
-        server2Url: servers[1]?.url || '',
-        server3Url: servers[2]?.url || '',
-        videoUrl: servers[0]?.url || '',
+        server1Url: cleanS1,
+        server1_url: cleanS1,
+        abyssUrl: cleanS1,
+        abyss_url: cleanS1,
+        server2Url: cleanS2,
+        server2_url: cleanS2,
+        filemoonUrl: cleanS2,
+        filemoon_url: cleanS2,
+        server3Url: cleanS3,
+        server3_url: cleanS3,
+        vdohideUrl: cleanS3,
+        vdohide_url: cleanS3,
+        videoUrl: cleanS1 || cleanS2 || cleanS3 || '',
         published,
       };
 
@@ -447,15 +448,9 @@ export default function AdminEpisodes() {
     setThumbnailUrl(ep.thumbnailUrl || ep.thumbnail_url || '');
     setDuration(ep.duration || '24m');
     setReleaseDate(ep.releaseDate || ep.release_date || '');
-    const { servers: resolvedServers } = resolveEpisodeServers(ep);
-    if (resolvedServers && resolvedServers.length > 0) {
-      setServers(resolvedServers.map((s, i) => ({ name: `Server ${i + 1}`, provider: s.provider || 'FileMoon', url: s.url })));
-    } else {
-      setServers([
-        { name: 'Server 1', provider: 'FileMoon', url: ep.server1Url || ep.filemoonUrl || '' },
-        { name: 'Server 2', provider: 'VDOHide', url: ep.server2Url || ep.vdohideUrl || '' }
-      ]);
-    }
+    setServer1Url(server1);
+    setServer2Url(server2);
+    setServer3Url(server3);
     setPublished(ep.published !== false);
     setEditingId(ep.id);
     setShowForm(true);
@@ -471,10 +466,9 @@ export default function AdminEpisodes() {
     setThumbnailUrl('');
     setDuration('24m');
     setReleaseDate('');
-    setServers([
-      { name: 'Server 1', provider: 'FileMoon', url: '' },
-      { name: 'Server 2', provider: 'VDOHide', url: '' }
-    ]);
+    setServer1Url('');
+    setServer2Url('');
+    setServer3Url('');
     setPublished(true);
     setEditingId(null);
   };
@@ -659,70 +653,61 @@ export default function AdminEpisodes() {
               </div>
             </div>
 
-            {/* Streaming Server Endpoints (Unlimited Servers) */}
-            <div className="p-5 rounded-2xl bg-black/50 border border-brand/35 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-brand">
-                  <Server className="w-4 h-4" />
-                  <span>Streaming Servers ({servers.length})</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setServers([...servers, { name: `Server ${servers.length + 1}`, provider: 'Custom', url: '' }])}
-                  className="px-3 py-1.5 rounded-lg bg-brand/20 hover:bg-brand/35 text-brand text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Server
-                </button>
+            {/* Streaming Server Endpoints: Server 1 (Abyss), Server 2 (FileMoon), Server 3 (VDOHide) */}
+            <div className="p-5 rounded-2xl bg-black/50 border border-brand/30 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-brand">
+                <Server className="w-4 h-4" />
+                <span>Streaming Server Endpoints</span>
               </div>
 
-              <div className="space-y-3">
-                {servers.map((srv, idx) => (
-                  <div key={idx} className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3 relative group">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-brand">Server {idx + 1}</span>
-                        <select
-                          value={srv.provider}
-                          onChange={e => {
-                            const updated = [...servers];
-                            updated[idx].provider = e.target.value;
-                            setServers(updated);
-                          }}
-                          className="bg-black/60 border border-white/15 rounded-md px-2 py-1 text-[11px] text-white focus:outline-none focus:border-brand"
-                        >
-                          <option value="FileMoon">FileMoon</option>
-                          <option value="VDOHide">VDOHide</option>
-                          <option value="Abyss">Abyss</option>
-                          <option value="Custom">Custom</option>
-                        </select>
-                      </div>
-                      {servers.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = servers.filter((_, i) => i !== idx).map((s, i) => ({ ...s, name: `Server ${i + 1}` }));
-                            setServers(updated);
-                          }}
-                          className="text-white/40 hover:text-red-400 p-1 transition-colors cursor-pointer"
-                          title="Delete Server"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      value={srv.url}
-                      onChange={e => {
-                        const updated = [...servers];
-                        updated[idx].url = e.target.value;
-                        setServers(updated);
-                      }}
-                      placeholder="https://... OR <iframe> embed code"
-                      className="w-full bg-black/60 border border-white/15 focus:border-brand rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
-                    />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Server 1 (Abyss) */}
+                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-cyan-300">Server 1 (Abyss)</span>
+                    <span className="text-[10px] uppercase font-bold text-white/40">Primary Stream</span>
                   </div>
-                ))}
+                  <input
+                    type="text"
+                    value={server1Url}
+                    onChange={e => setServer1Url(e.target.value)}
+                    placeholder="https://short.ink/... OR Abyss embed URL"
+                    className="w-full bg-black/60 border border-white/15 focus:border-brand rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
+                  />
+                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct Abyss URL.</p>
+                </div>
+
+                {/* Server 2 (FileMoon) */}
+                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-blue-400">Server 2 (FileMoon)</span>
+                    <span className="text-[10px] uppercase font-bold text-white/40">Secondary Stream</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={server2Url}
+                    onChange={e => setServer2Url(e.target.value)}
+                    placeholder="https://filemoon.sx/e/xyz OR <iframe> embed code"
+                    className="w-full bg-black/60 border border-white/15 focus:border-blue-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
+                  />
+                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct FileMoon URL.</p>
+                </div>
+
+                {/* Server 3 (VDOHide) */}
+                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-emerald-400">Server 3 (VDOHide)</span>
+                    <span className="text-[10px] uppercase font-bold text-white/40">Backup Stream</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={server3Url}
+                    onChange={e => setServer3Url(e.target.value)}
+                    placeholder="https://vdohide.com/e/abc OR <iframe> embed code"
+                    className="w-full bg-black/60 border border-white/15 focus:border-emerald-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
+                  />
+                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct VDOHide URL.</p>
+                </div>
               </div>
             </div>
 

@@ -84,8 +84,8 @@ export default function WatchPage() {
   
   const [loading, setLoading] = useState(!initialEp);
   const [error, setError] = useState<string | null>(null);
-  const [selectedServerIndex, setSelectedServerIndex] = useState<number>(0);
-  const [deadServers, setDeadServers] = useState<Set<number>>(new Set());
+  const [selectedServer, setSelectedServer] = useState<'server1' | 'server2' | 'server3'>('server1');
+  const [deadServers, setDeadServers] = useState<Set<'server1' | 'server2' | 'server3'>>(new Set());
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // Analytics Tracking (Episode views)
@@ -342,11 +342,15 @@ export default function WatchPage() {
     };
   }, [paramId, paramAnimeId, paramSeasonId]);
 
-  const { servers } = resolveEpisodeServers(episode);
+  // Streaming Sources: Server 1 (Abyss), Server 2 (FileMoon), Server 3 (VDOHide)
+  const { server1: rawServer1, server2: rawServer2, server3: rawServer3 } = resolveEpisodeServers(episode);
+  const server1Url = isValidStreamUrl(rawServer1) ? rawServer1 : '';
+  const server2Url = isValidStreamUrl(rawServer2) ? rawServer2 : '';
+  const server3Url = isValidStreamUrl(rawServer3) ? rawServer3 : '';
 
   const activeEpId = episode?.id || paramId;
 
-  // Restore dead servers for this episode from sessionStorage
+  // Restore dead servers for this episode from sessionStorage (Requirement 1 & 7)
   useEffect(() => {
     if (!activeEpId) return;
     try {
@@ -362,28 +366,38 @@ export default function WatchPage() {
     setDeadServers(new Set());
   }, [activeEpId]);
 
+  // Requirement 4: Show only servers that actually have a valid video URL
   const validServers = useMemo(() => {
-    return servers.map((s, idx) => (s && s.url ? idx : -1)).filter(idx => idx !== -1);
-  }, [servers]);
+    const list: ('server1' | 'server2' | 'server3')[] = [];
+    if (server1Url) list.push('server1');
+    if (server2Url) list.push('server2');
+    if (server3Url) list.push('server3');
+    return list;
+  }, [server1Url, server2Url, server3Url]);
 
+  // Requirement 1 & 7: Filter out dead/broken/expired servers
   const aliveServers = useMemo(() => {
-    return validServers.filter(idx => !deadServers.has(idx));
+    return validServers.filter(s => !deadServers.has(s));
   }, [validServers, deadServers]);
 
-  const effectiveServerIndex: number | null = useMemo(() => {
+  // Priority order: Server 1 -> Server 2 -> Server 3
+  const effectiveServer: ('server1' | 'server2' | 'server3') | null = useMemo(() => {
     if (aliveServers.length === 0) return null;
-    if (aliveServers.includes(selectedServerIndex)) return selectedServerIndex;
+    if (aliveServers.includes(selectedServer)) {
+      return selectedServer;
+    }
     return aliveServers[0];
-  }, [aliveServers, selectedServerIndex]);
+  }, [aliveServers, selectedServer]);
 
+  // Keep preferred server alive while switching episodes if alive
   useEffect(() => {
     if (!episode || aliveServers.length === 0) return;
     try {
-      const preferred = Number(localStorage.getItem('zk_preferred_server'));
-      if (!isNaN(preferred) && aliveServers.includes(preferred)) {
-        setSelectedServerIndex(preferred);
-      } else if (!aliveServers.includes(selectedServerIndex)) {
-        setSelectedServerIndex(aliveServers[0]);
+      const preferred = localStorage.getItem('zk_preferred_server') as any;
+      if (preferred && aliveServers.includes(preferred)) {
+        setSelectedServer(preferred);
+      } else if (!aliveServers.includes(selectedServer)) {
+        setSelectedServer(aliveServers[0]);
       }
     } catch {}
   }, [episode?.id, activeEpId, aliveServers]);
@@ -391,26 +405,34 @@ export default function WatchPage() {
   const accessCheck = useMemo(() => checkEpisodeAccess(episode, user), [episode, user]);
 
   const activeStreamUrl = useMemo(() => {
-    if (effectiveServerIndex === null || !accessCheck.allowed) return '';
-    const raw = servers[effectiveServerIndex]?.url || '';
+    if (!effectiveServer || !accessCheck.allowed) return '';
+    const raw = effectiveServer === 'server1' ? server1Url :
+                effectiveServer === 'server2' ? server2Url :
+                effectiveServer === 'server3' ? server3Url : '';
     return getSecuredStreamUrl(raw);
-  }, [effectiveServerIndex, accessCheck.allowed, servers]);
+  }, [effectiveServer, accessCheck.allowed, server1Url, server2Url, server3Url]);
 
-  const handleServerFailure = useCallback((failedIdx: number, reason?: string) => {
-    console.warn(`[Video Player] Server ${failedIdx + 1} failed (${reason || 'unreachable'}). Switching server...`);
+  // Immediate failover when a server fails
+  const handleServerFailure = useCallback((failedServer: 'server1' | 'server2' | 'server3', reason?: string) => {
+    console.warn(`[Video Player] ${failedServer} failed (${reason || 'unreachable'}). Switching server...`);
+
     setDeadServers(prev => {
-      if (prev.has(failedIdx)) return prev;
+      if (prev.has(failedServer)) return prev;
       const nextSet = new Set(prev);
-      nextSet.add(failedIdx);
+      nextSet.add(failedServer);
+
       if (activeEpId) {
         try {
           sessionStorage.setItem(`zk_dead_servers_${activeEpId}`, JSON.stringify(Array.from(nextSet)));
         } catch {}
       }
-      const remaining = validServers.filter(idx => !nextSet.has(idx));
+
+      // Check remaining valid servers
+      const remaining = validServers.filter(s => !nextSet.has(s));
       if (remaining.length > 0) {
-        setSelectedServerIndex(remaining[0]);
+        setSelectedServer(remaining[0]);
       }
+
       return nextSet;
     });
   }, [activeEpId, validServers]);
@@ -423,13 +445,13 @@ export default function WatchPage() {
     }
     setDeadServers(new Set());
     if (validServers.length > 0) {
-      setSelectedServerIndex(validServers[0]);
+      setSelectedServer(validServers[0]);
     }
   };
 
   // Preconnect DNS for streaming origins
   useEffect(() => {
-    const urls = servers.map(s => s.url).filter(Boolean);
+    const urls = [server1Url, server2Url, server3Url].filter(Boolean);
     urls.forEach(u => {
       try {
         const origin = new URL(u).origin;
@@ -448,23 +470,41 @@ export default function WatchPage() {
         }
       } catch {}
     });
-  }, [servers]);
+  }, [server1Url, server2Url, server3Url]);
 
-  // Active verification of servers
+  // Active verification: Verify server URL before opening and auto-switch from Server 1 to Server 2 (Requirement: VIDEO)
   useEffect(() => {
     let cancelled = false;
-    if (!episode || servers.length === 0) return;
+    if (!episode) return;
 
     const verifyServerUrls = async () => {
-      servers.forEach(async (srv, idx) => {
-        if (srv && srv.url && !deadServers.has(idx)) {
-          const ok = await probeServerReachable(srv.url);
-          if (cancelled) return;
-          if (!ok) {
-            handleServerFailure(idx, 'Failed URL reachability check');
-          }
+      // 1. If server1 exists and hasn't been declared dead, verify reachability
+      if (server1Url && !deadServers.has('server1')) {
+        const isS1Ok = await probeServerReachable(server1Url);
+        if (cancelled) return;
+        if (!isS1Ok) {
+          console.warn('[Video Player] Server 1 unreachable. Automatically switching to Server 2.');
+          handleServerFailure('server1', 'Failed URL reachability check');
+          return;
         }
-      });
+      }
+
+      // 2. Check server2 and server3 in background so only working servers are displayed
+      if (server2Url && !deadServers.has('server2')) {
+        probeServerReachable(server2Url).then((ok) => {
+          if (!ok && !cancelled) {
+            handleServerFailure('server2', 'Failed URL reachability check');
+          }
+        });
+      }
+
+      if (server3Url && !deadServers.has('server3')) {
+        probeServerReachable(server3Url).then((ok) => {
+          if (!ok && !cancelled) {
+            handleServerFailure('server3', 'Failed URL reachability check');
+          }
+        });
+      }
     };
 
     verifyServerUrls();
@@ -472,15 +512,15 @@ export default function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [episode?.id, servers, deadServers, handleServerFailure]);
+  }, [episode?.id, server1Url, server2Url, server3Url, handleServerFailure]);
 
-  const handleSelectServer = (idx: number) => {
-    if (effectiveServerIndex !== idx && aliveServers.includes(idx)) {
-      setSelectedServerIndex(idx);
+  const handleSelectServer = (server: 'server1' | 'server2' | 'server3') => {
+    if (effectiveServer !== server && aliveServers.includes(server)) {
+      setSelectedServer(server);
       if (activeEpId) {
         try {
-          localStorage.setItem(`zk_selected_server_${activeEpId}`, String(idx));
-          localStorage.setItem('zk_preferred_server', String(idx));
+          localStorage.setItem(`zk_selected_server_${activeEpId}`, server);
+          localStorage.setItem('zk_preferred_server', server);
         } catch {}
       }
     }
@@ -607,7 +647,7 @@ export default function WatchPage() {
                           </button>
                         )}
                     </div>
-                 ) : isDirectVideo(activeStreamUrl) ? (
+                ) : isDirectVideo(activeStreamUrl) ? (
                   /* Native Video Player - Starts immediately without any custom loading overlay (Requirement 2 & 6) */
                   <video 
                     key={activeStreamUrl}
@@ -618,8 +658,8 @@ export default function WatchPage() {
                     preload="metadata"
                     className="w-full h-full object-contain bg-black relative z-10"
                     onError={() => {
-                      if (effectiveServerIndex !== null) {
-                        handleServerFailure(effectiveServerIndex, 'Direct video playback error');
+                      if (effectiveServer) {
+                        handleServerFailure(effectiveServer, 'Direct video playback error');
                       }
                     }}
                   />
@@ -635,8 +675,8 @@ export default function WatchPage() {
                     allowFullScreen
                     referrerPolicy="no-referrer"
                     onError={() => {
-                      if (effectiveServerIndex !== null) {
-                        handleServerFailure(effectiveServerIndex, 'Embed iframe load error');
+                      if (effectiveServer) {
+                        handleServerFailure(effectiveServer, 'Embed iframe load error');
                       }
                     }}
                   />
@@ -665,43 +705,89 @@ export default function WatchPage() {
                    aliveServers.length === 2 ? 'grid-cols-2 max-w-lg' :
                    'grid-cols-3'
                  }`}>
-                   {aliveServers.map((idx) => {
-                     const s = servers[idx];
-                     if (!s) return null;
-                     const isSelected = effectiveServerIndex === idx;
-                     return (
-                       <button
-                         key={idx}
-                         type="button"
-                         onClick={() => {
-                           setSelectedServerIndex(idx);
-                           try {
-                             localStorage.setItem('zk_preferred_server', String(idx));
-                           } catch {}
-                         }}
-                         className={`group relative flex items-center justify-between px-3 sm:px-4 py-3 sm:py-3.5 rounded-xl transition-all duration-200 cursor-pointer text-left ${
-                           isSelected
-                             ? 'bg-[#0f1922] border-2 border-brand shadow-[0_0_20px_rgba(0,229,255,0.35)] ring-1 ring-brand/40'
-                             : 'bg-[#18181b]/90 border border-white/10 hover:border-brand/40 hover:bg-[#202024] hover:shadow-[0_0_15px_rgba(0,229,255,0.15)]'
-                         }`}
-                       >
-                         <div className="flex flex-col min-w-0 pr-1 sm:pr-2">
-                           <span className={`text-xs sm:text-sm md:text-base font-bold tracking-wide truncate ${
-                              isSelected ? "text-brand font-black" : "text-white/90 group-hover:text-white"
-                            }`}>
-                              {s.name || `Server ${idx + 1}`}
-                           </span>
-                           <span className="text-[10px] text-white/40 truncate">{s.provider || 'Stream'}</span>
-                         </div>
-                         <div className="flex items-center shrink-0" title="Online">
-                           <span className="relative flex h-2 sm:h-2.5 w-2 sm:w-2.5">
-                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                             <span className="relative inline-flex rounded-full h-2 sm:h-2.5 w-2 sm:w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
-                           </span>
-                         </div>
-                       </button>
-                     );
-                   })}
+                   {/* Server 1: Abyss (Display only if valid and not dead) */}
+                   {aliveServers.includes('server1') && (
+                     <button
+                       type="button"
+                       onClick={() => handleSelectServer('server1')}
+                       className={`group relative flex items-center justify-between px-3 sm:px-4 py-3 sm:py-3.5 rounded-xl transition-all duration-200 cursor-pointer text-left ${
+                         effectiveServer === 'server1'
+                           ? 'bg-[#0f1922] border-2 border-brand shadow-[0_0_20px_rgba(0,229,255,0.35)] ring-1 ring-brand/40'
+                           : 'bg-[#18181b]/90 border border-white/10 hover:border-brand/40 hover:bg-[#202024] hover:shadow-[0_0_15px_rgba(0,229,255,0.15)]'
+                       }`}
+                     >
+                       <div className="flex flex-col min-w-0 pr-1 sm:pr-2">
+                         <span className={`text-xs sm:text-sm md:text-base font-bold tracking-wide truncate ${
+                            effectiveServer === "server1" ? "text-brand font-black" : "text-white/90 group-hover:text-white"
+                          }`}>
+                            Server 1
+                          </span>
+                          <span className="text-[10px] text-white/40 truncate">Abyss Stream</span>
+                       </div>
+                       <div className="flex items-center shrink-0" title="Online">
+                         <span className="relative flex h-2 sm:h-2.5 w-2 sm:w-2.5">
+                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                           <span className="relative inline-flex rounded-full h-2 sm:h-2.5 w-2 sm:w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
+                         </span>
+                       </div>
+                     </button>
+                   )}
+
+                   {/* Server 2: Filemoon (Display only if valid and not dead) */}
+                   {aliveServers.includes('server2') && (
+                     <button
+                       type="button"
+                       onClick={() => handleSelectServer('server2')}
+                       className={`group relative flex items-center justify-between px-3 sm:px-4 py-3 sm:py-3.5 rounded-xl transition-all duration-200 cursor-pointer text-left ${
+                         effectiveServer === 'server2'
+                           ? 'bg-[#0f1922] border-2 border-brand shadow-[0_0_20px_rgba(0,229,255,0.35)] ring-1 ring-brand/40'
+                           : 'bg-[#18181b]/90 border border-white/10 hover:border-brand/40 hover:bg-[#202024] hover:shadow-[0_0_15px_rgba(0,229,255,0.15)]'
+                       }`}
+                     >
+                       <div className="flex flex-col min-w-0 pr-1 sm:pr-2">
+                         <span className={`text-xs sm:text-sm md:text-base font-bold tracking-wide truncate ${
+                            effectiveServer === "server2" ? "text-brand font-black" : "text-white/90 group-hover:text-white"
+                          }`}>
+                            Server 2
+                          </span>
+                          <span className="text-[10px] text-white/40 truncate">FileMoon</span>
+                       </div>
+                       <div className="flex items-center shrink-0" title="Online">
+                         <span className="relative flex h-2 sm:h-2.5 w-2 sm:w-2.5">
+                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                           <span className="relative inline-flex rounded-full h-2 sm:h-2.5 w-2 sm:w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
+                         </span>
+                       </div>
+                     </button>
+                   )}
+
+                   {/* Server 3: VDOHide (Display only if valid and not dead) */}
+                   {aliveServers.includes('server3') && (
+                     <button
+                       type="button"
+                       onClick={() => handleSelectServer('server3')}
+                       className={`group relative flex items-center justify-between px-3 sm:px-4 py-3 sm:py-3.5 rounded-xl transition-all duration-200 cursor-pointer text-left ${
+                         effectiveServer === 'server3'
+                           ? 'bg-[#0f1922] border-2 border-brand shadow-[0_0_20px_rgba(0,229,255,0.35)] ring-1 ring-brand/40'
+                           : 'bg-[#18181b]/90 border border-white/10 hover:border-brand/40 hover:bg-[#202024] hover:shadow-[0_0_15px_rgba(0,229,255,0.15)]'
+                       }`}
+                     >
+                       <div className="flex flex-col min-w-0 pr-1 sm:pr-2">
+                         <span className={`text-xs sm:text-sm md:text-base font-bold tracking-wide truncate ${
+                            effectiveServer === "server3" ? "text-brand font-black" : "text-white/90 group-hover:text-white"
+                          }`}>
+                            Server 3
+                          </span>
+                          <span className="text-[10px] text-white/40 truncate">VDOHide</span>
+                       </div>
+                       <div className="flex items-center shrink-0" title="Online">
+                         <span className="relative flex h-2 sm:h-2.5 w-2 sm:w-2.5">
+                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                           <span className="relative inline-flex rounded-full h-2 sm:h-2.5 w-2 sm:w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
+                         </span>
+                       </div>
+                     </button>
+                   )}
                  </div>
                </div>
              )}

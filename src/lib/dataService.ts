@@ -334,54 +334,38 @@ export async function probeServerReachable(url?: string | null, timeoutMs = 1200
   }
 }
 
-export interface ServerItem {
-  name: string;
-  provider: string;
-  url: string;
-}
+export function resolveEpisodeServers(data: any): { server1: string; server2: string; server3: string } {
+  if (!data) return { server1: '', server2: '', server3: '' };
 
-export function resolveEpisodeServers(data: any): { servers: ServerItem[]; server1: string; server2: string; server3: string } {
-  if (!data) return { servers: [], server1: '', server2: '', server3: '' };
+  let s1 = extractAbyssUrl(data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || '');
+  let s2 = extractFileMoonUrl(data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '');
+  let s3 = extractVDOHideUrl(data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '');
 
-  let rawServers: any[] = [];
-  if (Array.isArray(data.servers) && data.servers.length > 0) {
-    rawServers = data.servers;
-  } else {
-    if (data.server1Url || data.server1_url || data.filemoonUrl || data.filemoon_url) {
-      rawServers.push({ name: 'Server 1', provider: 'FileMoon', url: data.server1Url || data.server1_url || data.filemoonUrl || data.filemoon_url });
-    }
-    if (data.server2Url || data.server2_url || data.vdohideUrl || data.vdohide_url) {
-      rawServers.push({ name: 'Server 2', provider: 'VDOHide', url: data.server2Url || data.server2_url || data.vdohideUrl || data.vdohide_url });
-    }
-    if (data.server3Url || data.server3_url || data.abyssUrl || data.abyss_url) {
-      rawServers.push({ name: 'Server 3', provider: 'Abyss', url: data.server3Url || data.server3_url || data.abyssUrl || data.abyss_url });
-    }
-    if (rawServers.length === 0 && (data.videoUrl || data.video_url)) {
-      rawServers.push({ name: 'Server 1', provider: 'Custom', url: data.videoUrl || data.video_url });
-    }
+  if (s1.includes('filemoon') && !s2) {
+    s2 = s1;
+    s1 = '';
+  }
+  if ((s2.includes('vdohide') || s2.includes('vidhide') || s2.includes('streamhide') || s2.includes('fembed')) && !s3) {
+    s3 = s2;
+    s2 = '';
+  }
+  if (!s2 && (data.videoUrl?.includes('filemoon') || data.video_url?.includes('filemoon'))) {
+    s2 = extractFileMoonUrl(data.videoUrl || data.video_url);
+  }
+  const isVdoUrl = (u?: string) =>
+    u && (u.includes('vdohide') || u.includes('streamhide') || u.includes('vidhide') || u.includes('fembed'));
+  if (!s3 && (isVdoUrl(data.videoUrl) || isVdoUrl(data.video_url))) {
+    s3 = extractVDOHideUrl(data.videoUrl || data.video_url);
+  }
+  if (!s1 && (data.videoUrl || data.video_url)) {
+    const fallbackUrl = extractAbyssUrl(data.videoUrl || data.video_url);
+    if (!fallbackUrl.includes('filemoon') && !isVdoUrl(fallbackUrl)) s1 = fallbackUrl;
   }
 
-  const servers: ServerItem[] = rawServers
-    .map((s, idx) => {
-      let cleanUrl = '';
-      const prov = (s.provider || 'Custom').toLowerCase();
-      if (prov.includes('filemoon')) cleanUrl = extractFileMoonUrl(s.url || '');
-      else if (prov.includes('vdohide') || prov.includes('vidhide') || prov.includes('streamhide') || prov.includes('fembed')) cleanUrl = extractVDOHideUrl(s.url || '');
-      else cleanUrl = extractAbyssUrl(s.url || '') || s.url || '';
-
-      return {
-        name: s.name || `Server ${idx + 1}`,
-        provider: s.provider || 'Custom',
-        url: isValidStreamUrl(cleanUrl) ? cleanUrl : (s.url || ''),
-      };
-    })
-    .filter(s => Boolean(s.url));
-
   return {
-    servers,
-    server1: servers[0]?.url || '',
-    server2: servers[1]?.url || '',
-    server3: servers[2]?.url || '',
+    server1: isValidStreamUrl(s1) ? s1 : '',
+    server2: isValidStreamUrl(s2) ? s2 : '',
+    server3: isValidStreamUrl(s3) ? s3 : '',
   };
 }
 
@@ -470,7 +454,7 @@ export function normalizeEpisodeDoc(
   animeIdFallbackOrJoinedAnime?: any,
   joinedSeasonParam?: any
 ): EpisodeItem {
-  const { servers, server1, server2, server3 } = resolveEpisodeServers(data);
+  const { server1, server2, server3 } = resolveEpisodeServers(data);
   const rawSeason = data.seasonId || data.season_id;
   const epSeason =
     rawSeason && rawSeason !== 's1' && rawSeason !== 'null' && rawSeason !== 'undefined' ? String(rawSeason) : '';
@@ -539,7 +523,6 @@ export function normalizeEpisodeDoc(
     vdohide_url: server3,
     videoUrl: server1 || server2 || server3 || '',
     video_url: server1 || server2 || server3 || '',
-    servers,
     views: typeof data.views === 'number' ? data.views : 0,
     published: data.published !== false,
     created_at: data.created_at || data.createdAt || new Date().toISOString(),
@@ -1018,29 +1001,18 @@ export async function getEpisodesByAnimeId(animeId: string, seasonId?: string): 
       const [anime, seasons, epsSnap] = await Promise.all([
         getAnimeById(animeId),
         getDocs(query(collection(db, 'seasons'), where('animeId', '==', animeId))),
-        getDocs(collection(db, 'episodes')),
+        getDocs(query(collection(db, 'episodes'), where('animeId', '==', animeId), where('published', '==', true))),
       ]);
       const seasonMap = new Map<string, SeasonItem>();
       seasons.docs.forEach((s) => seasonMap.set(s.id, normalizeSeasonDoc(s.id, s.data(), anime)));
 
       allEpisodes = epsSnap.docs
-        .filter((d) => {
-          const raw = d.data();
-          const aId = String(raw.animeId || raw.anime_id || '');
-          const isPublished = raw.published !== false && raw.published !== 'false';
-          console.log(`[Firestore Read] Path: episodes/${d.id}, Fields:`, raw);
-          return aId === animeId && (isPublished || isOwnerEmail(auth?.currentUser?.email));
-        })
         .map((d) => {
           const raw = d.data();
           const sId = String(raw.seasonId || raw.season_id || '');
           return normalizeEpisodeDoc(d.id, raw, anime || animeId, seasonMap.get(sId) || null);
         })
-        .sort((a, b) => {
-          const sDiff = Number(a.seasonNumber || 1) - Number(b.seasonNumber || 1);
-          if (sDiff !== 0) return sDiff;
-          return Number(a.episodeNumber || 1) - Number(b.episodeNumber || 1);
-        });
+        .sort((a, b) => Number(a.episodeNumber || 0) - Number(b.episodeNumber || 0));
 
       setCachedData(cacheKey, allEpisodes);
     } catch (err) {
@@ -1602,28 +1574,10 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     rawSeasonNum ? Number(rawSeasonNum) : 1
   );
 
-  const rawServers = Array.isArray(epData.servers) ? epData.servers : [];
-  const cleanServers = rawServers
-    .filter((s: any) => s && s.url && String(s.url).trim() !== '')
-    .map((s: any, idx: number) => {
-      let rawUrl = String(s.url).trim();
-      const prov = String(s.provider || 'Custom').toLowerCase();
-      let url = prov.includes('filemoon') ? extractFileMoonUrl(rawUrl) :
-                prov.includes('vdohide') || prov.includes('vidhide') || prov.includes('streamhide') || prov.includes('fembed') ? extractVDOHideUrl(rawUrl) :
-                rawUrl;
-      return {
-        name: `Server ${idx + 1}`,
-        provider: s.provider || 'Custom',
-        url: sanitizeUrl(url)
-      };
-    });
-
-  const cleanTitle = sanitizeString(epData.title || `Episode ${epNum}`, 200);
-  const cleanThumb = sanitizeUrl(epData.thumbnailUrl || epData.thumbnail_url || epData.posterUrl || epData.poster_url || '');
+  const { server1, server2, server3 } = resolveEpisodeServers(epData);
+  const cleanTitle = sanitizeString(epData.title || epData.episode_title || `Episode ${epNum}`, 250);
+  const cleanThumb = sanitizeUrl(epData.thumbnailUrl || epData.thumbnail_url || '');
   const nowIso = new Date().toISOString();
-  const server1 = cleanServers[0]?.url || sanitizeUrl(epData.server1Url || epData.server1_url || epData.videoUrl || '');
-  const server2 = cleanServers[1]?.url || sanitizeUrl(epData.server2Url || epData.server2_url || '');
-  const server3 = cleanServers[2]?.url || sanitizeUrl(epData.server3Url || epData.server3_url || '');
 
   const payload: Record<string, any> = {
     id: targetId,
@@ -1643,14 +1597,12 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     duration: sanitizeString(epData.duration || '24m', 50),
     releaseDate: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
     release_date: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
-    servers: cleanServers,
-    server1Url: cleanServers[0]?.url || server1,
-    server1_url: cleanServers[0]?.url || server1,
-    server2Url: cleanServers[1]?.url || server2,
-    server2_url: cleanServers[1]?.url || server2,
-    server3Url: cleanServers[2]?.url || server3,
-    server3_url: cleanServers[2]?.url || server3,
-    videoUrl: cleanServers[0]?.url || server1,
+    server1Url: sanitizeUrl(server1),
+    server1_url: sanitizeUrl(server1),
+    server2Url: sanitizeUrl(server2),
+    server2_url: sanitizeUrl(server2),
+    server3Url: sanitizeUrl(server3),
+    server3_url: sanitizeUrl(server3),
     published: epData.published !== false,
     isEarlyAccess: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
     is_early_access: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
@@ -1661,8 +1613,6 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     updatedAt: nowIso,
     updated_at: nowIso,
   };
-
-  console.log(`[Firestore Save] Path: episodes/${targetId}, Fields:`, payload);
 
   try {
     const existing = await getDoc(doc(db, 'episodes', targetId)).catch(() => null);
