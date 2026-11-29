@@ -337,29 +337,16 @@ export async function probeServerReachable(url?: string | null, timeoutMs = 1200
 export function resolveEpisodeServers(data: any): { server1: string; server2: string; server3: string } {
   if (!data) return { server1: '', server2: '', server3: '' };
 
-  let s1 = extractAbyssUrl(data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || '');
-  let s2 = extractFileMoonUrl(data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '');
-  let s3 = extractVDOHideUrl(data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '');
+  // Server 1 = FileMoon, Server 2 = VDOHide, Server 3 = Abyss
+  let s1 = extractFileMoonUrl(data.server1Url || data.server1_url || data.filemoonUrl || data.filemoon_url || '');
+  let s2 = extractVDOHideUrl(data.server2Url || data.server2_url || data.vdohideUrl || data.vdohide_url || '');
+  let s3 = extractAbyssUrl(data.server3Url || data.server3_url || data.abyssUrl || data.abyss_url || '');
 
-  if (s1.includes('filemoon') && !s2) {
-    s2 = s1;
-    s1 = '';
-  }
-  if ((s2.includes('vdohide') || s2.includes('vidhide') || s2.includes('streamhide') || s2.includes('fembed')) && !s3) {
-    s3 = s2;
-    s2 = '';
-  }
-  if (!s2 && (data.videoUrl?.includes('filemoon') || data.video_url?.includes('filemoon'))) {
-    s2 = extractFileMoonUrl(data.videoUrl || data.video_url);
-  }
-  const isVdoUrl = (u?: string) =>
-    u && (u.includes('vdohide') || u.includes('streamhide') || u.includes('vidhide') || u.includes('fembed'));
-  if (!s3 && (isVdoUrl(data.videoUrl) || isVdoUrl(data.video_url))) {
-    s3 = extractVDOHideUrl(data.videoUrl || data.video_url);
-  }
   if (!s1 && (data.videoUrl || data.video_url)) {
-    const fallbackUrl = extractAbyssUrl(data.videoUrl || data.video_url);
-    if (!fallbackUrl.includes('filemoon') && !isVdoUrl(fallbackUrl)) s1 = fallbackUrl;
+    const v = data.videoUrl || data.video_url;
+    if (v.includes('filemoon')) s1 = extractFileMoonUrl(v);
+    else if (v.includes('vdohide') || v.includes('vidhide') || v.includes('streamhide') || v.includes('fembed')) s2 = extractVDOHideUrl(v);
+    else s3 = extractAbyssUrl(v);
   }
 
   return {
@@ -1001,18 +988,29 @@ export async function getEpisodesByAnimeId(animeId: string, seasonId?: string): 
       const [anime, seasons, epsSnap] = await Promise.all([
         getAnimeById(animeId),
         getDocs(query(collection(db, 'seasons'), where('animeId', '==', animeId))),
-        getDocs(query(collection(db, 'episodes'), where('animeId', '==', animeId), where('published', '==', true))),
+        getDocs(collection(db, 'episodes')),
       ]);
       const seasonMap = new Map<string, SeasonItem>();
       seasons.docs.forEach((s) => seasonMap.set(s.id, normalizeSeasonDoc(s.id, s.data(), anime)));
 
       allEpisodes = epsSnap.docs
+        .filter((d) => {
+          const raw = d.data();
+          const aId = String(raw.animeId || raw.anime_id || '');
+          const isPublished = raw.published !== false && raw.published !== 'false';
+          console.log(`[Firestore Read] Path: episodes/${d.id}, Fields:`, raw);
+          return aId === animeId && (isPublished || isOwnerEmail(auth?.currentUser?.email));
+        })
         .map((d) => {
           const raw = d.data();
           const sId = String(raw.seasonId || raw.season_id || '');
           return normalizeEpisodeDoc(d.id, raw, anime || animeId, seasonMap.get(sId) || null);
         })
-        .sort((a, b) => Number(a.episodeNumber || 0) - Number(b.episodeNumber || 0));
+        .sort((a, b) => {
+          const sDiff = Number(a.seasonNumber || 1) - Number(b.seasonNumber || 1);
+          if (sDiff !== 0) return sDiff;
+          return Number(a.episodeNumber || 1) - Number(b.episodeNumber || 1);
+        });
 
       setCachedData(cacheKey, allEpisodes);
     } catch (err) {
@@ -1597,12 +1595,18 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     duration: sanitizeString(epData.duration || '24m', 50),
     releaseDate: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
     release_date: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
-    server1Url: sanitizeUrl(server1),
+    server1Url: sanitizeUrl(server1), // Server 1 = FileMoon
     server1_url: sanitizeUrl(server1),
-    server2Url: sanitizeUrl(server2),
+    filemoonUrl: sanitizeUrl(server1),
+    filemoon_url: sanitizeUrl(server1),
+    server2Url: sanitizeUrl(server2), // Server 2 = VDOHide
     server2_url: sanitizeUrl(server2),
-    server3Url: sanitizeUrl(server3),
+    vdohideUrl: sanitizeUrl(server2),
+    vdohide_url: sanitizeUrl(server2),
+    server3Url: sanitizeUrl(server3), // Server 3 = Abyss
     server3_url: sanitizeUrl(server3),
+    abyssUrl: sanitizeUrl(server3),
+    abyss_url: sanitizeUrl(server3),
     published: epData.published !== false,
     isEarlyAccess: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
     is_early_access: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
@@ -1613,6 +1617,8 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     updatedAt: nowIso,
     updated_at: nowIso,
   };
+
+  console.log(`[Firestore Save] Path: episodes/${targetId}, Fields:`, payload);
 
   try {
     const existing = await getDoc(doc(db, 'episodes', targetId)).catch(() => null);

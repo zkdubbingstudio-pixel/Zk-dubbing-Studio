@@ -117,9 +117,9 @@ export default function AdminEpisodes() {
     setError(null);
 
     try {
-      const cleanS1 = extractAbyssUrl(server1Url);
-      const cleanS2 = extractFileMoonUrl(server2Url);
-      const cleanS3 = extractVDOHideUrl(server3Url);
+      const cleanS1 = extractFileMoonUrl(server1Url); // Server 1 = FileMoon
+      const cleanS2 = extractVDOHideUrl(server2Url); // Server 2 = VDOHide
+      const cleanS3 = extractAbyssUrl(server3Url); // Server 3 = Abyss
 
       // Requirements 1, 2, 3, 4, 5, 7:
       // 1. Before saving an episode, check if the selected season exists.
@@ -186,16 +186,16 @@ export default function AdminEpisodes() {
         releaseDate: releaseDate.trim(),
         server1Url: cleanS1,
         server1_url: cleanS1,
-        abyssUrl: cleanS1,
-        abyss_url: cleanS1,
+        filemoonUrl: cleanS1,
+        filemoon_url: cleanS1,
         server2Url: cleanS2,
         server2_url: cleanS2,
-        filemoonUrl: cleanS2,
-        filemoon_url: cleanS2,
+        vdohideUrl: cleanS2,
+        vdohide_url: cleanS2,
         server3Url: cleanS3,
         server3_url: cleanS3,
-        vdohideUrl: cleanS3,
-        vdohide_url: cleanS3,
+        abyssUrl: cleanS3,
+        abyss_url: cleanS3,
         videoUrl: cleanS1 || cleanS2 || cleanS3 || '',
         published,
       };
@@ -661,52 +661,52 @@ export default function AdminEpisodes() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Server 1 (Abyss) */}
+                {/* Server 1 (FileMoon) */}
                 <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-cyan-300">Server 1 (Abyss)</span>
+                    <span className="text-xs font-extrabold text-blue-400">Server 1 (FileMoon)</span>
                     <span className="text-[10px] uppercase font-bold text-white/40">Primary Stream</span>
                   </div>
                   <input
                     type="text"
                     value={server1Url}
                     onChange={e => setServer1Url(e.target.value)}
-                    placeholder="https://short.ink/... OR Abyss embed URL"
-                    className="w-full bg-black/60 border border-white/15 focus:border-brand rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
-                  />
-                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct Abyss URL.</p>
-                </div>
-
-                {/* Server 2 (FileMoon) */}
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-blue-400">Server 2 (FileMoon)</span>
-                    <span className="text-[10px] uppercase font-bold text-white/40">Secondary Stream</span>
-                  </div>
-                  <input
-                    type="text"
-                    value={server2Url}
-                    onChange={e => setServer2Url(e.target.value)}
                     placeholder="https://filemoon.sx/e/xyz OR <iframe> embed code"
                     className="w-full bg-black/60 border border-white/15 focus:border-blue-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
                   />
                   <p className="text-[10px] text-white/40">Paste embed iframe code or direct FileMoon URL.</p>
                 </div>
 
-                {/* Server 3 (VDOHide) */}
+                {/* Server 2 (VDOHide) */}
                 <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-emerald-400">Server 3 (VDOHide)</span>
+                    <span className="text-xs font-extrabold text-emerald-400">Server 2 (VDOHide)</span>
+                    <span className="text-[10px] uppercase font-bold text-white/40">Secondary Stream</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={server2Url}
+                    onChange={e => setServer2Url(e.target.value)}
+                    placeholder="https://vdohide.com/e/abc OR <iframe> embed code"
+                    className="w-full bg-black/60 border border-white/15 focus:border-emerald-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
+                  />
+                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct VDOHide URL.</p>
+                </div>
+
+                {/* Server 3 (Abyss) */}
+                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-cyan-300">Server 3 (Abyss / Optional)</span>
                     <span className="text-[10px] uppercase font-bold text-white/40">Backup Stream</span>
                   </div>
                   <input
                     type="text"
                     value={server3Url}
                     onChange={e => setServer3Url(e.target.value)}
-                    placeholder="https://vdohide.com/e/abc OR <iframe> embed code"
-                    className="w-full bg-black/60 border border-white/15 focus:border-emerald-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
+                    placeholder="https://short.ink/... OR Abyss embed URL"
+                    className="w-full bg-black/60 border border-white/15 focus:border-brand rounded-lg px-3 py-2 text-xs text-white focus:outline-none font-mono"
                   />
-                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct VDOHide URL.</p>
+                  <p className="text-[10px] text-white/40">Paste embed iframe code or direct Abyss URL.</p>
                 </div>
               </div>
             </div>
