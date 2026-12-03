@@ -418,14 +418,14 @@ export default function AnimeDetails() {
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                   <button
                     onClick={() => {
+                      const aSlug = anime.slug || anime.id;
                       if (isMovie) {
                         const targetEp = latestEpisode || (allEpisodes.length > 0 ? allEpisodes[0] : null);
-                        const epId = targetEp ? targetEp.id : (anime.id || 'movie-ep');
-                        const sId = targetEp ? (targetEp.seasonId || targetEp.season_id || 's1') : 's1';
-                        navigate(`/watch/${anime.id}/${sId}/${epId}`, { state: { episode: targetEp, anime } });
+                        const epSlug = targetEp ? (targetEp.slug || targetEp.id) : (anime.slug || 'movie');
+                        navigate(`/watch/${aSlug}/season-1/${epSlug}`, { state: { episode: targetEp, anime } });
                       } else if (latestEpisode) {
-                        const sId = latestEpisode.seasonId || latestEpisode.season_id || 's1';
-                        navigate(`/watch/${anime.id}/${sId}/${latestEpisode.id}`, { state: { episode: latestEpisode, anime } });
+                        const epSlug = latestEpisode.slug || latestEpisode.id;
+                        navigate(`/watch/${aSlug}/season-${latestEpisode.seasonNumber || 1}/${epSlug}`, { state: { episode: latestEpisode, anime } });
                       }
                     }}
                     disabled={!isMovie && !latestEpisode}
@@ -588,10 +588,14 @@ export default function AnimeDetails() {
                   const currentSeason = seasons.find((s) => s.id === epSeasonId);
                   const seasonNumber = currentSeason?.seasonNumber || ep.seasonNumber || 1;
 
+                  const aSlug = anime.slug || anime.id;
+                  const epSlug = ep.slug || ep.id;
+                  const sNum = ep.seasonNumber || 1;
+
                   return (
                     <Link
                       key={ep.id}
-                      to={`/watch/${anime.id}/${epSeasonId || selectedSeason || 's1'}/${ep.id}`}
+                      to={`/watch/${aSlug}/season-${sNum}/${epSlug}`}
                       state={{ episode: ep, anime }}
                       className="group flex flex-col glass-cyber-card rounded-2xl overflow-hidden border border-white/10 hover:border-[#00e5ff]/70 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_12px_30px_rgba(0,229,255,0.2)]"
                     >

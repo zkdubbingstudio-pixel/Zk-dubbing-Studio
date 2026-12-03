@@ -292,10 +292,9 @@ export default function Home() {
                 const epLabel = anime.episodeNumber ? `EP ${anime.episodeNumber}` : anime.latestEpisodeRange || 'EP 1';
                 const sLabel = anime.seasonNumber ? `Season ${anime.seasonNumber}` : 'Season 1';
 
-                const aId = anime.animeId || anime.anime_id || anime.id;
-                const sId = anime.seasonId || anime.season_id || (anime.seasonNumber ? String(anime.seasonNumber) : 's1');
-                const epId = anime.episodeId || anime.dropId || anime.id;
-                const watchUrl = `/watch/${aId}/${sId}/${epId}`;
+                const aSlug = anime.animeSlug || anime.slug || anime.animeId || anime.id;
+                const epSlug = anime.episodeSlug || anime.slug || anime.id;
+                const watchUrl = `/watch/${aSlug}/season-${anime.seasonNumber || 1}/${epSlug}`;
 
                 return (
                   <AnimeCard3D
