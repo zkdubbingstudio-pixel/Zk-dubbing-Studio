@@ -137,7 +137,7 @@ function AnimeCard3D({
     >
       <Link
         to={destination}
-        state={{ anime: { ...anime, id: targetAnimeId } }}
+        state={{ anime: { ...anime, id: targetAnimeId }, fromNewDrops: Boolean(customPlayLink) }}
         className="block w-full h-full outline-none focus:ring-2 focus:ring-brand rounded-2xl flex flex-col"
       >
         {/* 3D Container with GPU-accelerated physical tilt */}

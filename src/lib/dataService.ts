@@ -334,38 +334,62 @@ export async function probeServerReachable(url?: string | null, timeoutMs = 1200
   }
 }
 
-export function resolveEpisodeServers(data: any): { server1: string; server2: string; server3: string } {
-  if (!data) return { server1: '', server2: '', server3: '' };
+export function resolveEpisodeServers(data: any): {
+  servers: Array<{ id: string; name: string; url: string; provider?: string }>;
+  server1: string;
+  server2: string;
+  server3: string;
+} {
+  if (!data) return { servers: [], server1: '', server2: '', server3: '' };
 
-  let s1 = extractAbyssUrl(data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || '');
-  let s2 = extractFileMoonUrl(data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '');
-  let s3 = extractVDOHideUrl(data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '');
+  let srvList: Array<{ id: string; name: string; url: string; provider?: string }> = [];
+  if (Array.isArray(data.servers) && data.servers.length > 0) {
+    srvList = data.servers.map((s: any, idx: number) => ({
+      id: s.id || `srv_${idx + 1}`,
+      name: s.name || `Server ${idx + 1}`,
+      url: s.url || s.videoUrl || '',
+      provider: s.provider
+    })).filter((s: any) => Boolean(s.url && String(s.url).trim() !== ''));
+  }
 
-  if (s1.includes('filemoon') && !s2) {
-    s2 = s1;
-    s1 = '';
+  const legacy1 = data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || '';
+  const legacy2 = data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '';
+  const legacy3 = data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '';
+  const videoFallback = data.videoUrl || data.video_url || '';
+
+  if (srvList.length === 0) {
+    if (legacy1 && String(legacy1).trim() !== '') {
+      srvList.push({ id: 'srv_1', name: 'Server 1', url: String(legacy1).trim() });
+    }
+    if (legacy2 && String(legacy2).trim() !== '') {
+      srvList.push({ id: 'srv_2', name: `Server ${srvList.length + 1}`, url: String(legacy2).trim() });
+    }
+    if (legacy3 && String(legacy3).trim() !== '') {
+      srvList.push({ id: 'srv_3', name: `Server ${srvList.length + 1}`, url: String(legacy3).trim() });
+    }
+    if (srvList.length === 0 && videoFallback && String(videoFallback).trim() !== '') {
+      srvList.push({ id: 'srv_1', name: 'Server 1', url: String(videoFallback).trim() });
+    }
   }
-  if ((s2.includes('vdohide') || s2.includes('vidhide') || s2.includes('streamhide') || s2.includes('fembed')) && !s3) {
-    s3 = s2;
-    s2 = '';
-  }
-  if (!s2 && (data.videoUrl?.includes('filemoon') || data.video_url?.includes('filemoon'))) {
-    s2 = extractFileMoonUrl(data.videoUrl || data.video_url);
-  }
-  const isVdoUrl = (u?: string) =>
-    u && (u.includes('vdohide') || u.includes('streamhide') || u.includes('vidhide') || u.includes('fembed'));
-  if (!s3 && (isVdoUrl(data.videoUrl) || isVdoUrl(data.video_url))) {
-    s3 = extractVDOHideUrl(data.videoUrl || data.video_url);
-  }
-  if (!s1 && (data.videoUrl || data.video_url)) {
-    const fallbackUrl = extractAbyssUrl(data.videoUrl || data.video_url);
-    if (!fallbackUrl.includes('filemoon') && !isVdoUrl(fallbackUrl)) s1 = fallbackUrl;
-  }
+
+  const s1 = srvList[0]?.url || legacy1;
+  const s2 = srvList[1]?.url || legacy2;
+  const s3 = srvList[2]?.url || legacy3;
 
   return {
-    server1: isValidStreamUrl(s1) ? s1 : '',
-    server2: isValidStreamUrl(s2) ? s2 : '',
-    server3: isValidStreamUrl(s3) ? s3 : '',
+    servers: srvList,
+    server1: s1,
+    server2: s2,
+    server3: s3,
+  };
+}
+
+export function resolveEpisodeLegacyServers(data: any): { server1: string; server2: string; server3: string } {
+  const res = resolveEpisodeServers(data);
+  return {
+    server1: res.server1,
+    server2: res.server2,
+    server3: res.server3,
   };
 }
 
@@ -454,7 +478,8 @@ export function normalizeEpisodeDoc(
   animeIdFallbackOrJoinedAnime?: any,
   joinedSeasonParam?: any
 ): EpisodeItem {
-  const { server1, server2, server3 } = resolveEpisodeServers(data);
+  const episodeServers = resolveEpisodeServers(data);
+  const { server1, server2, server3 } = resolveEpisodeLegacyServers(data);
   const rawSeason = data.seasonId || data.season_id;
   const epSeason =
     rawSeason && rawSeason !== 's1' && rawSeason !== 'null' && rawSeason !== 'undefined' ? String(rawSeason) : '';
@@ -509,6 +534,7 @@ export function normalizeEpisodeDoc(
     thumbnail_url: epThumbnail || animePoster,
     duration: data.duration || (isMovie ? '1h 45m' : '24m'),
     releaseDate: data.releaseDate || data.release_date || '',
+    servers: episodeServers,
     server1Url: server1,
     server1_url: server1,
     abyssUrl: server1,
@@ -521,8 +547,8 @@ export function normalizeEpisodeDoc(
     server3_url: server3,
     vdohideUrl: server3,
     vdohide_url: server3,
-    videoUrl: server1 || server2 || server3 || '',
-    video_url: server1 || server2 || server3 || '',
+    videoUrl: episodeServers[0]?.url || server1 || server2 || server3 || '',
+    video_url: episodeServers[0]?.url || server1 || server2 || server3 || '',
     views: typeof data.views === 'number' ? data.views : 0,
     published: data.published !== false,
     created_at: data.created_at || data.createdAt || new Date().toISOString(),

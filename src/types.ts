@@ -81,6 +81,13 @@ export interface Season {
   createdAt: number;
 }
 
+export interface EpisodeServer {
+  id?: string;
+  name: string;
+  url: string;
+  provider?: string;
+}
+
 export interface Episode {
   id: string;
   animeId: string;
@@ -88,6 +95,7 @@ export interface Episode {
   episodeNumber: number;
   title: string;
   thumbnailUrl: string;
+  servers?: EpisodeServer[];
   server1Url?: string;
   server1_url?: string;
   abyssUrl?: string;
@@ -101,6 +109,7 @@ export interface Episode {
   vdohideUrl?: string;
   vdohide_url?: string;
   videoUrl?: string;
+  video_url?: string;
   duration?: number | string;
   isEarlyAccess?: boolean;
   isPremiumOnly?: boolean;

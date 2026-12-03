@@ -292,6 +292,11 @@ export default function Home() {
                 const epLabel = anime.episodeNumber ? `EP ${anime.episodeNumber}` : anime.latestEpisodeRange || 'EP 1';
                 const sLabel = anime.seasonNumber ? `Season ${anime.seasonNumber}` : 'Season 1';
 
+                const aId = anime.animeId || anime.anime_id || anime.id;
+                const sId = anime.seasonId || anime.season_id || (anime.seasonNumber ? String(anime.seasonNumber) : 's1');
+                const epId = anime.episodeId || anime.dropId || anime.id;
+                const watchUrl = `/watch/${aId}/${sId}/${epId}`;
+
                 return (
                   <AnimeCard3D
                     key={anime.dropId ? `drop-${anime.dropId}` : `drop-anime-${anime.id}-${index}`}
@@ -299,6 +304,7 @@ export default function Home() {
                     aspectRatio="video"
                     badgeTopLeft={sLabel}
                     badgeBottomLeft={epLabel}
+                    customPlayLink={watchUrl}
                     className="flex-none w-64 sm:w-72 md:w-80 snap-start h-full"
                   />
                 );
