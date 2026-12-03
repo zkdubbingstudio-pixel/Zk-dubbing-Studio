@@ -82,40 +82,22 @@ export interface Season {
 }
 
 export interface EpisodeServer {
-  id?: string;
   name: string;
   url: string;
-  provider?: string;
 }
 
 export interface Episode {
   id: string;
   animeId: string;
-  seasonId: string;
+  seasonNumber: number;
   episodeNumber: number;
   title: string;
+  description?: string;
   thumbnailUrl: string;
-  servers?: EpisodeServer[];
-  server1Url?: string;
-  server1_url?: string;
-  abyssUrl?: string;
-  abyss_url?: string;
-  server2Url?: string;
-  server2_url?: string;
-  filemoonUrl?: string;
-  filemoon_url?: string;
-  server3Url?: string;
-  server3_url?: string;
-  vdohideUrl?: string;
-  vdohide_url?: string;
-  videoUrl?: string;
-  video_url?: string;
-  duration?: number | string;
-  isEarlyAccess?: boolean;
-  isPremiumOnly?: boolean;
-  introStart?: number;
-  introEnd?: number;
-  endingStart?: number;
+  published: boolean;
+  servers: EpisodeServer[];
+  duration?: string;
+  releaseDate?: string;
   createdAt?: number;
 }
 

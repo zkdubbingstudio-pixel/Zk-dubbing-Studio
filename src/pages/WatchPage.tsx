@@ -207,15 +207,16 @@ export default function WatchPage() {
               if (!epData) {
                 let seasonFiltered = allAnimeEpisodes;
                 if (effectiveSeasonId) {
-                  seasonFiltered = allAnimeEpisodes.filter(e => (e.seasonId || e.season_id) === effectiveSeasonId);
+                  const tNum = Number(effectiveSeasonId.replace('s', '')) || 1;
+                  seasonFiltered = allAnimeEpisodes.filter(e => Number(e.seasonNumber) === tNum);
                   if (seasonFiltered.length === 0) seasonFiltered = allAnimeEpisodes;
                 }
 
-                epData = seasonFiltered.find(e => Number(e.episodeNumber || (e as any).episode_number) === 1) || seasonFiltered[0];
+                epData = seasonFiltered.find(e => Number(e.episodeNumber) === 1) || seasonFiltered[0];
               }
 
               if (epData) {
-                effectiveSeasonId = epData.seasonId || epData.season_id || effectiveSeasonId;
+                effectiveSeasonId = epData.seasonNumber ? `s${epData.seasonNumber}` : effectiveSeasonId;
               }
             }
           }
@@ -244,9 +245,11 @@ export default function WatchPage() {
           const full = await getAnimeFullDetails(effectiveAnimeId);
           if (full.anime) animeData = full.anime;
           fetchedSeasons = full.seasons || [];
-          const targetSeasonId = epData.seasonId || effectiveSeasonId;
+          const targetSeasonNum = epData.seasonNumber || 1;
+          const targetSeasonId = effectiveSeasonId;
           if (targetSeasonId && targetSeasonId !== 'all') {
-            sEps = full.episodes.filter(e => (e.seasonId || e.season_id) === targetSeasonId);
+            const tNum = Number(targetSeasonId.replace('s', '')) || targetSeasonNum;
+            sEps = full.episodes.filter(e => Number(e.seasonNumber) === tNum);
           }
           if (sEps.length === 0) {
             sEps = full.episodes || [];

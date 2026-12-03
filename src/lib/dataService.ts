@@ -98,52 +98,25 @@ export interface SeasonItem {
   created_at?: any;
 }
 
+export interface EpisodeServerItem {
+  name: string;
+  url: string;
+}
+
 export interface EpisodeItem {
   id: string;
   animeId: string;
-  anime_id?: string;
-  seasonId: string;
-  season_id?: string;
-  seasonNumber?: number;
-  season_number?: number;
+  seasonNumber: number;
   episodeNumber: number;
-  episode_number?: number;
-  title?: string;
-  episode_title?: string;
+  title: string;
   description?: string;
-  posterUrl?: string;
-  poster_url?: string;
-  bannerUrl?: string;
-  banner_url?: string;
-  thumbnailUrl?: string;
-  thumbnail_url?: string;
+  thumbnailUrl: string;
+  published: boolean;
+  servers: EpisodeServerItem[];
   duration?: string;
   releaseDate?: string;
-  release_date?: string;
-  server1Url?: string;
-  server1_url?: string;
-  abyssUrl?: string;
-  abyss_url?: string;
-  server2Url?: string;
-  server2_url?: string;
-  filemoonUrl?: string;
-  filemoon_url?: string;
-  server3Url?: string;
-  server3_url?: string;
-  vdohideUrl?: string;
-  vdohide_url?: string;
-  videoUrl?: string;
-  video_url?: string;
   views?: number;
-  published?: boolean;
-  isMovie?: boolean;
-  isEarlyAccess?: boolean;
-  isPremiumOnly?: boolean;
-  introStart?: number;
-  introEnd?: number;
-  endingStart?: number;
   createdAt?: any;
-  created_at?: any;
   anime?: any;
   season?: any;
   animeTitle?: string;
@@ -458,81 +431,62 @@ export function normalizeEpisodeDoc(
   animeIdFallbackOrJoinedAnime?: any,
   joinedSeasonParam?: any
 ): EpisodeItem {
-  const episodeServers = resolveEpisodeServers(data);
-  const { server1, server2, server3 } = resolveEpisodeLegacyServers(data);
-  const rawSeason = data.seasonId || data.season_id;
-  const epSeason =
-    rawSeason && rawSeason !== 's1' && rawSeason !== 'null' && rawSeason !== 'undefined' ? String(rawSeason) : '';
-  let epSeasonNum = Number(data.seasonNumber || data.season_number);
-  if (!epSeasonNum || isNaN(epSeasonNum)) {
-    if (epSeason === 's2' || epSeason === '2' || epSeason === 'season 2') epSeasonNum = 2;
-    else epSeasonNum = 1;
-  }
+  const animeId = String(
+    data.animeId ||
+    data.anime_id ||
+    animeIdFallbackOrJoinedAnime?.id ||
+    (typeof animeIdFallbackOrJoinedAnime === 'string' ? animeIdFallbackOrJoinedAnime : '')
+  );
 
-  const epNum = Number(data.episodeNumber || data.episode_number) || 1;
-  const isMovie = Boolean(data.isMovie || data.type === 'Movie' || epSeason === 'movie');
+  const seasonNumber = Number(data.seasonNumber || data.season_number || 1) || 1;
+  const episodeNumber = Number(data.episodeNumber || data.episode_number || 1) || 1;
+  const title = String(data.title || data.episode_title || `Episode ${episodeNumber}`);
+  const description = String(data.description || '');
+  const thumbnailUrl = resolveImageUrl(
+    data.thumbnailUrl || data.thumbnail_url || data.posterUrl || data.poster_url || ''
+  );
+  const published = data.published !== false;
+
+  let servers: Array<{ name: string; url: string }> = [];
+  if (Array.isArray(data.servers) && data.servers.length > 0) {
+    servers = data.servers
+      .map((s: any, idx: number) => ({
+        name: s.name || `Server ${idx + 1}`,
+        url: String(s.url || '').trim()
+      }))
+      .filter((s: any) => Boolean(s.url));
+  } else {
+    const s1 = data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || data.videoUrl || data.video_url || '';
+    const s2 = data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '';
+    const s3 = data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '';
+    if (s1) servers.push({ name: 'Server 1', url: String(s1).trim() });
+    if (s2) servers.push({ name: 'Server 2', url: String(s2).trim() });
+    if (s3) servers.push({ name: 'Server 3', url: String(s3).trim() });
+  }
 
   const animeObj =
     data.anime || (typeof animeIdFallbackOrJoinedAnime === 'object' ? animeIdFallbackOrJoinedAnime : null);
   const seasonObj = data.seasons || data.season || joinedSeasonParam || null;
-  const fallbackAnimeId = typeof animeIdFallbackOrJoinedAnime === 'string' ? animeIdFallbackOrJoinedAnime : '';
-
-  const animeTitle = animeObj?.title || data.anime_title || data.animeTitle || '';
-  const rawAnimePoster = resolveImageUrl(
-    animeObj?.posterUrl || animeObj?.poster_url || data.posterUrl || data.poster_url || ''
-  );
-  const rawAnimeBanner = resolveImageUrl(
-    animeObj?.bannerUrl || animeObj?.banner_url || data.bannerUrl || data.banner_url || rawAnimePoster
-  );
-  const rawEpThumb = resolveImageUrl(data.thumbnailUrl || data.thumbnail_url || rawAnimePoster);
-
-  const animePoster = rawAnimePoster || rawEpThumb;
-  const animeBanner = rawAnimeBanner || animePoster;
-  const epThumbnail = rawEpThumb || animePoster;
+  const animeTitle = animeObj?.title || '';
+  const animePoster = resolveImageUrl(animeObj?.posterUrl || animeObj?.poster_url || thumbnailUrl);
+  const animeBanner = resolveImageUrl(animeObj?.bannerUrl || animeObj?.banner_url || animePoster);
   const animeGenres = Array.isArray(animeObj?.genres) ? animeObj.genres : [];
-  const seasonTitle = seasonObj?.title || (epSeasonNum ? `Season ${epSeasonNum}` : 'Season 1');
+  const seasonTitle = seasonObj?.title || `Season ${seasonNumber}`;
 
   return {
-    ...data,
     id: String(dId),
-    animeId: String(data.animeId || data.anime_id || animeObj?.id || fallbackAnimeId || ''),
-    anime_id: String(data.animeId || data.anime_id || animeObj?.id || fallbackAnimeId || ''),
-    seasonId: epSeason || (seasonObj?.id ? String(seasonObj.id) : ''),
-    season_id: epSeason || (seasonObj?.id ? String(seasonObj.id) : ''),
-    seasonNumber: epSeasonNum,
-    season_number: epSeasonNum,
-    episodeNumber: epNum,
-    episode_number: epNum,
-    title: data.title || data.episode_title || (isMovie ? 'Full Movie' : `Episode ${epNum}`),
-    episode_title: data.episode_title || data.title || (isMovie ? 'Full Movie' : `Episode ${epNum}`),
-    description: data.description || '',
-    posterUrl: animePoster,
-    poster_url: animePoster,
-    bannerUrl: animeBanner,
-    banner_url: animeBanner,
-    thumbnailUrl: epThumbnail || animePoster,
-    thumbnail_url: epThumbnail || animePoster,
-    duration: data.duration || (isMovie ? '1h 45m' : '24m'),
+    animeId,
+    seasonNumber,
+    episodeNumber,
+    title,
+    description,
+    thumbnailUrl: thumbnailUrl || animePoster,
+    published,
+    servers,
+    duration: data.duration || '24m',
     releaseDate: data.releaseDate || data.release_date || '',
-    servers: episodeServers,
-    server1Url: server1,
-    server1_url: server1,
-    abyssUrl: server1,
-    abyss_url: server1,
-    server2Url: server2,
-    server2_url: server2,
-    filemoonUrl: server2,
-    filemoon_url: server2,
-    server3Url: server3,
-    server3_url: server3,
-    vdohideUrl: server3,
-    vdohide_url: server3,
-    videoUrl: episodeServers[0]?.url || server1 || server2 || server3 || '',
-    video_url: episodeServers[0]?.url || server1 || server2 || server3 || '',
     views: typeof data.views === 'number' ? data.views : 0,
-    published: data.published !== false,
-    created_at: data.created_at || data.createdAt || new Date().toISOString(),
-    isMovie,
+    createdAt: data.createdAt || data.created_at || Date.now(),
     anime: animeObj,
     season: seasonObj,
     animeTitle,
@@ -771,31 +725,23 @@ export async function getNewDrops(): Promise<any[]> {
   return catalog.newDrops
     .map((ep) => {
       const animeObj = ep.anime;
-      const parentAnimeId = String(animeObj?.id || ep.animeId || ep.anime_id || '');
+      const parentAnimeId = String(animeObj?.id || ep.animeId || '');
       const publishTs = getPublishTimestamp(ep);
       const isExpired = publishTs > 0 ? now - publishTs > NEW_DROPS_EXPIRY_MS : false;
       return {
         ...ep,
         id: parentAnimeId || ep.id,
         animeId: parentAnimeId,
-        anime_id: parentAnimeId,
         dropId: ep.id,
         episodeId: ep.id,
         title: animeObj?.title || ep.title || 'Anime Series',
         animeTitle: animeObj?.title || ep.title || 'Anime Series',
-        episodeTitle: ep.episode_title || ep.title || `Episode ${ep.episodeNumber || 1}`,
-        posterUrl: animeObj?.posterUrl || ep.thumbnailUrl || '',
-        poster_url: animeObj?.posterUrl || ep.thumbnailUrl || '',
         thumbnailUrl: ep.thumbnailUrl || animeObj?.posterUrl || '',
-        thumbnail_url: ep.thumbnailUrl || animeObj?.posterUrl || '',
-        bannerUrl: animeObj?.bannerUrl || animeObj?.posterUrl || '',
-        banner_url: animeObj?.bannerUrl || animeObj?.posterUrl || '',
         genres: Array.isArray(animeObj?.genres) ? animeObj.genres : [],
         animeGenres: Array.isArray(animeObj?.genres) ? animeObj.genres : [],
         contentType: animeObj?.contentType || animeObj?.type || 'TV Series',
         type: animeObj?.type || animeObj?.contentType || 'TV Series',
         releaseYear: animeObj?.releaseYear,
-        release_year: animeObj?.releaseYear,
         publishTs,
         isExpired,
       };
@@ -1039,11 +985,8 @@ export async function getEpisodesBySeason(seasonId: string, animeId?: string): P
     return await getEpisodesByAnimeId(animeId, seasonId);
   }
   const all = await getAllEpisodes(true);
-  return all.filter((ep) => {
-    if (ep.seasonId === seasonId || ep.season_id === seasonId) return true;
-    if (seasonId === 's1' && (ep.seasonNumber === 1 || !ep.seasonId)) return true;
-    return matchEpisodeToSeason(ep, seasonId);
-  });
+  const targetNum = Number(seasonId.replace('s', '')) || 1;
+  return all.filter((ep) => Number(ep.seasonNumber || 1) === targetNum);
 }
 
 export async function getEpisodeById(id: string): Promise<EpisodeItem | null> {
@@ -1057,7 +1000,7 @@ export async function getEpisodeById(id: string): Promise<EpisodeItem | null> {
     const epSnap = await getDoc(doc(db, 'episodes', id));
     if (epSnap.exists()) {
       const raw = epSnap.data();
-      const animeId = String(raw.animeId || raw.anime_id || '');
+      const animeId = String(raw.animeId || '');
       const anime = animeId ? await getAnimeById(animeId) : null;
       const normalized = normalizeEpisodeDoc(epSnap.id, raw, anime || animeId);
       setCachedData(cacheKey, normalized);
@@ -1066,33 +1009,19 @@ export async function getEpisodeById(id: string): Promise<EpisodeItem | null> {
 
     const movieAnime = await getAnimeById(id);
     if (movieAnime && movieAnime.isMovie) {
-      const { server1, server2, server3 } = resolveEpisodeServers(movieAnime);
+      const { servers } = resolveEpisodeServers(movieAnime);
       const movieItem: EpisodeItem = {
         id: movieAnime.id,
         animeId: movieAnime.id,
-        anime_id: movieAnime.id,
-        seasonId: 'movie',
-        season_id: 'movie',
         seasonNumber: 1,
-        season_number: 1,
         episodeNumber: 1,
-        episode_number: 1,
         title: movieAnime.title,
-        episode_title: movieAnime.title,
         description: movieAnime.description || movieAnime.synopsis || '',
         thumbnailUrl: movieAnime.bannerUrl || movieAnime.posterUrl || '',
-        thumbnail_url: movieAnime.bannerUrl || movieAnime.posterUrl || '',
+        published: true,
+        servers: servers.map(s => ({ name: s.name, url: s.url })),
         duration: movieAnime.duration || '1h 45m',
         releaseDate: movieAnime.releaseDate || '',
-        server1Url: server1,
-        server1_url: server1,
-        server2Url: server2,
-        server2_url: server2,
-        server3Url: server3,
-        server3_url: server3,
-        videoUrl: server1 || server2 || server3 || '',
-        published: true,
-        isMovie: true,
         anime: movieAnime,
       };
       setCachedData(cacheKey, movieItem);
@@ -1580,7 +1509,6 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     rawSeasonNum ? Number(rawSeasonNum) : 1
   );
 
-  const { server1, server2, server3 } = resolveEpisodeServers(epData);
   const rawServers = Array.isArray(epData.servers) ? epData.servers : resolveEpisodeServers(epData).servers;
   const cleanServers = rawServers
     .filter((s: any) => s && s.url && String(s.url).trim() !== '')
@@ -1589,52 +1517,31 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
       url: String(s.url).trim()
     }));
 
-  const cleanTitle = sanitizeString(epData.title || epData.episode_title || `Episode ${epNum}`, 250);
-  const cleanThumb = sanitizeUrl(epData.thumbnailUrl || epData.thumbnail_url || '');
+  const cleanTitle = sanitizeString(epData.title || `Episode ${epNum}`, 250);
+  const cleanThumb = sanitizeUrl(epData.thumbnailUrl || '');
   const nowIso = new Date().toISOString();
 
   const payload: Record<string, any> = {
     id: targetId,
     animeId: targetAnimeId,
-    anime_id: targetAnimeId,
-    seasonId: validatedSeasonId || '',
-    season_id: validatedSeasonId || '',
     seasonNumber: validatedSeasonNum || 1,
-    season_number: validatedSeasonNum || 1,
     episodeNumber: epNum,
-    episode_number: epNum,
     title: cleanTitle,
-    episode_title: cleanTitle,
     description: sanitizeString(epData.description || '', 5000),
     thumbnailUrl: cleanThumb,
-    thumbnail_url: cleanThumb,
-    duration: sanitizeString(epData.duration || '24m', 50),
-    releaseDate: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
-    release_date: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
-    servers: cleanServers,
-    server1Url: sanitizeUrl(cleanServers[0]?.url || server1),
-    server1_url: sanitizeUrl(cleanServers[0]?.url || server1),
-    server2Url: sanitizeUrl(cleanServers[1]?.url || server2),
-    server2_url: sanitizeUrl(cleanServers[1]?.url || server2),
-    server3Url: sanitizeUrl(cleanServers[2]?.url || server3),
-    server3_url: sanitizeUrl(cleanServers[2]?.url || server3),
     published: epData.published !== false,
-    isEarlyAccess: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
-    is_early_access: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
-    isPremiumOnly: Boolean(epData.isPremiumOnly ?? epData.is_premium_only),
-    is_premium_only: Boolean(epData.isPremiumOnly ?? epData.is_premium_only),
-    isPremium: Boolean(epData.isPremium ?? epData.is_premium ?? epData.isPremiumOnly),
-    is_premium: Boolean(epData.isPremium ?? epData.is_premium ?? epData.isPremiumOnly),
+    servers: cleanServers,
+    duration: sanitizeString(epData.duration || '24m', 50),
+    releaseDate: sanitizeString(epData.releaseDate || '', 50),
     updatedAt: nowIso,
-    updated_at: nowIso,
   };
 
   console.log("Firestore write path:", `episodes/${targetId}`);
   console.log("Saved episode document:", payload);
   console.log("animeId:", targetAnimeId);
-  console.log("season:", validatedSeasonId || validatedSeasonNum);
-  console.log("episode number:", epNum);
-  console.log("saved servers:", cleanServers);
+  console.log("seasonNumber:", validatedSeasonNum || 1);
+  console.log("episodeNumber:", epNum);
+  console.log("servers:", cleanServers);
 
   try {
     const existing = await getDoc(doc(db, 'episodes', targetId)).catch(() => null);
