@@ -1581,6 +1581,14 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
   );
 
   const { server1, server2, server3 } = resolveEpisodeServers(epData);
+  const rawServers = Array.isArray(epData.servers) ? epData.servers : resolveEpisodeServers(epData).servers;
+  const cleanServers = rawServers
+    .filter((s: any) => s && s.url && String(s.url).trim() !== '')
+    .map((s: any, idx: number) => ({
+      name: s.name || `Server ${idx + 1}`,
+      url: String(s.url).trim()
+    }));
+
   const cleanTitle = sanitizeString(epData.title || epData.episode_title || `Episode ${epNum}`, 250);
   const cleanThumb = sanitizeUrl(epData.thumbnailUrl || epData.thumbnail_url || '');
   const nowIso = new Date().toISOString();
@@ -1603,12 +1611,13 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     duration: sanitizeString(epData.duration || '24m', 50),
     releaseDate: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
     release_date: sanitizeString(epData.releaseDate || epData.release_date || '', 50),
-    server1Url: sanitizeUrl(server1),
-    server1_url: sanitizeUrl(server1),
-    server2Url: sanitizeUrl(server2),
-    server2_url: sanitizeUrl(server2),
-    server3Url: sanitizeUrl(server3),
-    server3_url: sanitizeUrl(server3),
+    servers: cleanServers,
+    server1Url: sanitizeUrl(cleanServers[0]?.url || server1),
+    server1_url: sanitizeUrl(cleanServers[0]?.url || server1),
+    server2Url: sanitizeUrl(cleanServers[1]?.url || server2),
+    server2_url: sanitizeUrl(cleanServers[1]?.url || server2),
+    server3Url: sanitizeUrl(cleanServers[2]?.url || server3),
+    server3_url: sanitizeUrl(cleanServers[2]?.url || server3),
     published: epData.published !== false,
     isEarlyAccess: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
     is_early_access: Boolean(epData.isEarlyAccess ?? epData.is_early_access),
@@ -1619,6 +1628,13 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     updatedAt: nowIso,
     updated_at: nowIso,
   };
+
+  console.log("Firestore write path:", `episodes/${targetId}`);
+  console.log("Saved episode document:", payload);
+  console.log("animeId:", targetAnimeId);
+  console.log("season:", validatedSeasonId || validatedSeasonNum);
+  console.log("episode number:", epNum);
+  console.log("saved servers:", cleanServers);
 
   try {
     const existing = await getDoc(doc(db, 'episodes', targetId)).catch(() => null);
