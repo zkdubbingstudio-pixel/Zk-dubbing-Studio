@@ -466,29 +466,7 @@ export default function WatchPage() {
     });
   }, [servers]);
 
-  // Active verification of servers
-  useEffect(() => {
-    let cancelled = false;
-    if (!episode || servers.length === 0) return;
 
-    const verifyServerUrls = async () => {
-      servers.forEach(async (srv, idx) => {
-        if (srv && srv.url && !deadServers.has(idx)) {
-          const ok = await probeServerReachable(srv.url);
-          if (cancelled) return;
-          if (!ok) {
-            handleServerFailure(idx, 'Failed URL reachability check');
-          }
-        }
-      });
-    };
-
-    verifyServerUrls();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [episode?.id, servers, deadServers, handleServerFailure]);
 
   const handleSelectServer = (idx: number) => {
     if (effectiveServerIndex !== idx && aliveServers.includes(idx)) {

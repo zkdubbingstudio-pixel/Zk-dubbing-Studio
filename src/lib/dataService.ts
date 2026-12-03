@@ -310,28 +310,8 @@ export function isValidStreamUrl(input?: any): boolean {
 
 const serverReachabilityCache = new Map<string, { ok: boolean; timestamp: number }>();
 
-export async function probeServerReachable(url?: string | null, timeoutMs = 1200): Promise<boolean> {
-  if (!isValidStreamUrl(url)) return false;
-  const clean = String(url).trim();
-  const cached = serverReachabilityCache.get(clean);
-  if (cached && Date.now() - cached.timestamp < 60000) return cached.ok;
-  if (typeof window === 'undefined') return true;
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    await fetch(clean, { method: 'HEAD', mode: 'no-cors', signal: controller.signal });
-    clearTimeout(timer);
-    serverReachabilityCache.set(clean, { ok: true, timestamp: Date.now() });
-    return true;
-  } catch (err: any) {
-    if (err?.name === 'AbortError') {
-      serverReachabilityCache.set(clean, { ok: true, timestamp: Date.now() });
-      return true;
-    }
-    serverReachabilityCache.set(clean, { ok: false, timestamp: Date.now() });
-    return false;
-  }
+export async function probeServerReachable(url?: string | null): Promise<boolean> {
+  return Boolean(url && String(url).trim() !== '');
 }
 
 export function resolveEpisodeServers(data: any): {
