@@ -55,7 +55,7 @@ function ContinueWatchingRow() {
 
   return (
     <section className="px-4 sm:px-6 lg:px-8">
-      <div className="flex justify-between items-end mb-6">
+      <div className="flex justify-between items-end mb-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#00e5ff]/15 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
             <RotateCcw className="w-5 h-5 text-brand" />
@@ -71,7 +71,7 @@ function ContinueWatchingRow() {
         </div>
       </div>
 
-      <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-5 pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 sm:gap-4 pb-4 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         {history.map((item) => {
           const currentTime = Number(item.current_time) || 0;
           const duration = Number(item.duration) || 1440;

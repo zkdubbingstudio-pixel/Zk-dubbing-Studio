@@ -39,7 +39,7 @@ export default function Home() {
   const [allAnime, setAllAnime] = useState<any[]>(initialCatalog?.allAnime || []);
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [visibleGenreCount, setVisibleGenreCount] = useState(18);
-  const [belowFoldReady, setBelowFoldReady] = useState(false);
+  const [belowFoldReady, setBelowFoldReady] = useState(true);
   const [loading, setLoading] = useState(!hasCachedData);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -226,12 +226,12 @@ export default function Home() {
   }
 
   return (
-    <div className="flex flex-col gap-8 sm:gap-14 pb-24 overflow-hidden">
+    <div className="flex flex-col gap-2 sm:gap-3 pb-24 overflow-hidden">
       {/* 1. Futuristic 3D Parallax Hero Banner */}
       <HeroSlider featuredList={featuredList} />
 
       {/* Main Content Sections */}
-      <div className="max-w-7xl mx-auto w-full space-y-10 sm:space-y-14">
+      <div className="max-w-7xl mx-auto w-full space-y-2 sm:space-y-3">
         
         {/* 2. Continue Watching (Interactive / Logged-in Firestore synced) */}
         <ContinueWatchingRow />
@@ -239,7 +239,7 @@ export default function Home() {
         {/* 3. New Drops Carousel with 3D Anime Cards */}
         {loading ? (
           <section className="px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between items-end mb-6">
+            <div className="flex justify-between items-end mb-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-[#00e5ff]/15 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
                   <Sparkles className="w-5 h-5 text-brand animate-pulse" />
@@ -254,7 +254,7 @@ export default function Home() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-4 sm:gap-5 pb-6 overflow-hidden">
+            <div className="flex gap-3 sm:gap-4 pb-4 overflow-hidden">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex-none w-64 sm:w-72 md:w-80 aspect-video rounded-3xl bg-white/5 border border-white/10 skeleton-shimmer" />
               ))}
@@ -262,7 +262,7 @@ export default function Home() {
           </section>
         ) : newDrops.length > 0 ? (
           <section className="px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between items-end mb-6">
+            <div className="flex justify-between items-end mb-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-[#00e5ff]/15 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
                   <Sparkles className="w-5 h-5 text-brand animate-pulse" />
@@ -287,7 +287,7 @@ export default function Home() {
             </div>
 
             {/* Horizontal Scroll with 16:9 3D Tilt Cards (Equal width & height) */}
-            <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-5 pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 sm:gap-4 pb-4 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               {newDrops.map((anime: any, index: number) => {
                 const epLabel = anime.episodeNumber ? `EP ${anime.episodeNumber}` : anime.latestEpisodeRange || 'EP 1';
                 const sLabel = anime.seasonNumber ? `Season ${anime.seasonNumber}` : 'Season 1';
@@ -304,7 +304,7 @@ export default function Home() {
                     badgeTopLeft={sLabel}
                     badgeBottomLeft={epLabel}
                     customPlayLink={watchUrl}
-                    className="flex-none w-64 sm:w-72 md:w-80 snap-start h-full"
+                    className="flex-none w-72 sm:w-84 md:w-96 snap-start h-full"
                   />
                 );
               })}
@@ -312,7 +312,7 @@ export default function Home() {
           </section>
         ) : (
           <section className="px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between items-end mb-6">
+            <div className="flex justify-between items-end mb-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-[#00e5ff]/15 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
                   <Sparkles className="w-5 h-5 text-brand" />
@@ -341,7 +341,7 @@ export default function Home() {
         {trending.length > 0 && (
           belowFoldReady ? (
             <section className="px-4 sm:px-6 lg:px-8" style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 340px' }}>
-              <div className="flex justify-between items-end mb-6">
+              <div className="flex justify-between items-end mb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#00b4d8]/20 to-[#00e5ff]/20 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
                     <Flame className="w-5 h-5 text-brand" />
@@ -365,13 +365,13 @@ export default function Home() {
                 </Link>
               </div>
 
-              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-5 pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 sm:gap-4 pb-4 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 {trending.map((anime: any, index: number) => (
                   <AnimeCard3D
                     key={anime.id ? `trending-${anime.id}-${index}` : `trending-${index}`}
                     anime={anime}
                     rank={index + 1}
-                    className="flex-none w-44 sm:w-52 md:w-60 snap-start"
+                    className="flex-none w-56 sm:w-64 md:w-72 snap-start"
                   />
                 ))}
               </div>
@@ -385,7 +385,7 @@ export default function Home() {
         {popularToday.length > 0 && (
           belowFoldReady ? (
             <section className="px-4 sm:px-6 lg:px-8" style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 340px' }}>
-              <div className="flex justify-between items-end mb-6">
+              <div className="flex justify-between items-end mb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-[#00e5ff]/15 flex items-center justify-center border border-[#00e5ff]/30 shadow-[0_0_15px_rgba(0,229,255,0.3)]">
                     <Trophy className="w-5 h-5 text-brand" />
@@ -401,13 +401,13 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-5 pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 sm:gap-4 pb-4 -mx-4 px-4 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 {popularToday.map((anime: any, index: number) => (
                   <AnimeCard3D
                     key={`popular-${anime.id}-${index}`}
                     anime={anime}
                     badgeTopRight="1080P"
-                    className="flex-none w-44 sm:w-52 md:w-60 snap-start"
+                    className="flex-none w-56 sm:w-64 md:w-72 snap-start"
                   />
                 ))}
               </div>

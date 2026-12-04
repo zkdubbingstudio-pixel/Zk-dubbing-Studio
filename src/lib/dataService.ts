@@ -343,43 +343,20 @@ export function resolveEpisodeServers(data: any): {
 
   let srvList: Array<{ id: string; name: string; url: string; provider?: string }> = [];
   if (Array.isArray(data.servers) && data.servers.length > 0) {
-    srvList = data.servers.map((s: any, idx: number) => ({
-      id: s.id || `srv_${idx + 1}`,
-      name: s.name || `Server ${idx + 1}`,
-      url: s.url || s.videoUrl || '',
-      provider: s.provider
-    })).filter((s: any) => Boolean(s.url && String(s.url).trim() !== ''));
+    srvList = data.servers
+      .map((s: any, idx: number) => ({
+        id: s.id || `srv_${idx + 1}`,
+        name: s.name || `Server ${idx + 1}`,
+        url: String(s.url || '').trim()
+      }))
+      .filter((s: any) => Boolean(s.url && String(s.url).trim() !== ''));
   }
-
-  const legacy1 = data.server1Url || data.server1_url || data.abyssUrl || data.abyss_url || '';
-  const legacy2 = data.server2Url || data.server2_url || data.filemoonUrl || data.filemoon_url || '';
-  const legacy3 = data.server3Url || data.server3_url || data.vdohideUrl || data.vdohide_url || '';
-  const videoFallback = data.videoUrl || data.video_url || '';
-
-  if (srvList.length === 0) {
-    if (legacy1 && String(legacy1).trim() !== '') {
-      srvList.push({ id: 'srv_1', name: 'Server 1', url: String(legacy1).trim() });
-    }
-    if (legacy2 && String(legacy2).trim() !== '') {
-      srvList.push({ id: 'srv_2', name: `Server ${srvList.length + 1}`, url: String(legacy2).trim() });
-    }
-    if (legacy3 && String(legacy3).trim() !== '') {
-      srvList.push({ id: 'srv_3', name: `Server ${srvList.length + 1}`, url: String(legacy3).trim() });
-    }
-    if (srvList.length === 0 && videoFallback && String(videoFallback).trim() !== '') {
-      srvList.push({ id: 'srv_1', name: 'Server 1', url: String(videoFallback).trim() });
-    }
-  }
-
-  const s1 = srvList[0]?.url || legacy1;
-  const s2 = srvList[1]?.url || legacy2;
-  const s3 = srvList[2]?.url || legacy3;
 
   return {
     servers: srvList,
-    server1: s1,
-    server2: s2,
-    server3: s3,
+    server1: srvList[0]?.url || '',
+    server2: srvList[1]?.url || '',
+    server3: srvList[2]?.url || '',
   };
 }
 
@@ -1639,7 +1616,7 @@ export async function deleteEpisodeBoth(id: string): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, `episodes/${cleanId}`);
   }
 
-  clearCachePrefix('episodes_');
+  clearCachePrefix('');
   clearCachedData('unified_app_catalog');
   clearCachedData('all_episodes');
   clearCachedData('all_episodes_published');
