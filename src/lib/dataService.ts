@@ -35,6 +35,7 @@ export { resolveImageUrl };
 
 export interface AnimeItem {
   id: string;
+  slug?: string;
   title: string;
   description?: string;
   synopsis?: string;
@@ -105,6 +106,7 @@ export interface EpisodeServerItem {
 
 export interface EpisodeItem {
   id: string;
+  slug?: string;
   animeId: string;
   seasonNumber: number;
   episodeNumber: number;
@@ -214,6 +216,50 @@ export function getPublishTimestamp(item: any): number {
     if (!isNaN(parsed)) return parsed;
   }
   return 0;
+}
+
+export function generateSlug(text: string): string {
+  if (!text) return 'item';
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export async function generateUniqueAnimeSlug(title: string, excludeId?: string): Promise<string> {
+  const base = generateSlug(title || 'anime');
+  let slug = base;
+  let counter = 2;
+  
+  if (!db) return slug;
+  try {
+    const allAnime = await getAllAnime();
+    const existingSlugs = new Set(allAnime.filter(a => a.id !== excludeId).map(a => a.slug));
+    while (existingSlugs.has(slug)) {
+      slug = `${base}-${counter}`;
+      counter++;
+    }
+  } catch {}
+  return slug;
+}
+
+export async function generateUniqueEpisodeSlug(title: string, animeId: string, excludeId?: string): Promise<string> {
+  const base = generateSlug(title || 'episode');
+  let slug = base;
+  let counter = 2;
+
+  if (!db) return slug;
+  try {
+    const allEps = await getEpisodesByAnimeId(animeId);
+    const existingSlugs = new Set(allEps.filter(e => e.id !== excludeId).map(e => e.slug));
+    while (existingSlugs.has(slug)) {
+      slug = `${base}-${counter}`;
+      counter++;
+    }
+  } catch {}
+  return slug;
 }
 
 export function extractAbyssUrl(input?: string): string {
@@ -1184,11 +1230,14 @@ export async function insertAnime(animeData: Partial<AnimeItem>): Promise<AnimeI
   const server1 = sanitizeUrl(extractAbyssUrl(animeData.server1Url || animeData.server1_url || ''));
   const server2 = sanitizeUrl(extractFileMoonUrl(animeData.server2Url || animeData.server2_url || ''));
   const server3 = sanitizeUrl(extractVDOHideUrl(animeData.server3Url || animeData.server3_url || ''));
+  const title = sanitizeString(animeData.title || 'Untitled Anime', 300);
+  const slug = await generateUniqueAnimeSlug(title, targetId);
   const nowIso = new Date().toISOString();
 
   const payload: Record<string, any> = {
     id: targetId,
-    title: sanitizeString(animeData.title || 'Untitled Anime', 300),
+    slug,
+    title,
     description: sanitizeString(animeData.description || animeData.synopsis || '', 10000),
     synopsis: sanitizeString(animeData.synopsis || animeData.description || '', 10000),
     posterUrl: poster,
@@ -1257,7 +1306,11 @@ export async function updateAnime(id: string, animeData: Partial<AnimeItem>): Pr
     updated_at: new Date().toISOString(),
   };
 
-  if (animeData.title !== undefined) payload.title = sanitizeString(animeData.title, 300);
+  if (animeData.title !== undefined) {
+    const t = sanitizeString(animeData.title, 300);
+    payload.title = t;
+    payload.slug = await generateUniqueAnimeSlug(t, targetId);
+  }
   if (animeData.description !== undefined) payload.description = sanitizeString(animeData.description, 10000);
   if (animeData.synopsis !== undefined) payload.synopsis = sanitizeString(animeData.synopsis, 10000);
   if (animeData.posterUrl !== undefined || animeData.poster_url !== undefined) {
@@ -1518,11 +1571,13 @@ export async function saveEpisodeBoth(epData: any, id?: string): Promise<string>
     }));
 
   const cleanTitle = sanitizeString(epData.title || `Episode ${epNum}`, 250);
+  const slug = await generateUniqueEpisodeSlug(cleanTitle, targetAnimeId, targetId);
   const cleanThumb = sanitizeUrl(epData.thumbnailUrl || '');
   const nowIso = new Date().toISOString();
 
   const payload: Record<string, any> = {
     id: targetId,
+    slug,
     animeId: targetAnimeId,
     seasonNumber: validatedSeasonNum || 1,
     episodeNumber: epNum,
