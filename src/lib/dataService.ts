@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   setDoc,
   addDoc,
   updateDoc,
@@ -618,10 +619,6 @@ export function preloadFirst6HomeImages(catalog: UnifiedCatalog) {
 
 export async function getUnifiedCatalog(): Promise<UnifiedCatalog> {
   const cacheKey = 'unified_app_catalog';
-  const cached = getCachedData<UnifiedCatalog>(cacheKey);
-  if (cached && cached.allAnime && cached.allAnime.length > 0) {
-    return cached;
-  }
 
   if (!db) {
     return {
@@ -635,37 +632,73 @@ export async function getUnifiedCatalog(): Promise<UnifiedCatalog> {
   }
 
   try {
+    // 2. Always fetch fresh data from Firestore using server data first (getDocsFromServer)
     const [animeSnap, seasonsSnap, episodesSnap] = await Promise.all([
-      getDocs(collection(db, 'anime')),
-      getDocs(collection(db, 'seasons')),
-      getDocs(query(collection(db, 'episodes'), where('published', '==', true))),
+      getDocsFromServer(collection(db, 'anime')),
+      getDocsFromServer(collection(db, 'seasons')),
+      getDocsFromServer(query(collection(db, 'episodes'), where('published', '==', true))),
     ]);
 
-    const allAnime: AnimeItem[] = animeSnap.docs
-      .map((d) => normalizeAnime(d.data(), d.id))
+    const existingAnimeIds = new Set<string>();
+    animeSnap.docs.forEach((d) => existingAnimeIds.add(d.id));
+
+    const existingSeasonIds = new Set<string>();
+    seasonsSnap.docs.forEach((d) => existingSeasonIds.add(d.id));
+
+    const existingEpisodeIds = new Set<string>();
+    episodesSnap.docs.forEach((d) => existingEpisodeIds.add(d.id));
+
+    // 5. Clear invalid localStorage/sessionStorage entries automatically
+    if (typeof window !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k) {
+            if (k.startsWith('zk_persistent_anime_') && !existingAnimeIds.has(k.replace('zk_persistent_anime_', ''))) keysToRemove.push(k);
+            if (k.startsWith('zk_persistent_episode_') && !existingEpisodeIds.has(k.replace('zk_persistent_episode_', ''))) keysToRemove.push(k);
+            if (k.startsWith('zk_persistent_seasons_') && !existingSeasonIds.has(k.replace('zk_persistent_seasons_', ''))) keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+        const sessionKeysToRemove: string[] = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k) {
+            if (k.startsWith('zk_cache_anime_') && !existingAnimeIds.has(k.replace('zk_cache_anime_', ''))) sessionKeysToRemove.push(k);
+            if (k.startsWith('zk_cache_episode_') && !existingEpisodeIds.has(k.replace('zk_cache_episode_', ''))) sessionKeysToRemove.push(k);
+          }
+        }
+        sessionKeysToRemove.forEach((k) => sessionStorage.removeItem(k));
+      } catch {}
+    }
+
+    // 8. Remove duplicate cached documents by ID
+    const animeMap = new Map<string, AnimeItem>();
+    animeSnap.docs.forEach((d) => {
+      animeMap.set(d.id, normalizeAnime(d.data(), d.id));
+    });
+    const allAnime: AnimeItem[] = Array.from(animeMap.values())
       .sort((a, b) => getPublishTimestamp(b) - getPublishTimestamp(a));
 
-    const animeMap = new Map<string, AnimeItem>();
-    allAnime.forEach((a) => animeMap.set(a.id, a));
-
-    const allSeasons: SeasonItem[] = seasonsSnap.docs
-      .map((d) => {
-        const raw = d.data();
-        const aId = String(raw.animeId || raw.anime_id || '');
-        return normalizeSeasonDoc(d.id, raw, animeMap.get(aId) || null);
-      })
+    const seasonMap = new Map<string, SeasonItem>();
+    seasonsSnap.docs.forEach((d) => {
+      const raw = d.data();
+      const aId = String(raw.animeId || raw.anime_id || '');
+      seasonMap.set(d.id, normalizeSeasonDoc(d.id, raw, animeMap.get(aId) || null));
+    });
+    const allSeasons: SeasonItem[] = Array.from(seasonMap.values())
       .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    const seasonMap = new Map<string, SeasonItem>();
-    allSeasons.forEach((s) => seasonMap.set(s.id, s));
-
-    const allEpisodes: EpisodeItem[] = episodesSnap.docs
-      .map((d) => {
-        const raw = d.data();
-        const aId = String(raw.animeId || raw.anime_id || '');
-        const sId = String(raw.seasonId || raw.season_id || '');
-        return normalizeEpisodeDoc(d.id, raw, animeMap.get(aId) || aId, seasonMap.get(sId) || null);
-      })
+    const episodeMap = new Map<string, EpisodeItem>();
+    episodesSnap.docs.forEach((d) => {
+      const raw = d.data();
+      const aId = String(raw.animeId || raw.anime_id || '');
+      const sId = String(raw.seasonId || raw.season_id || '');
+      episodeMap.set(d.id, normalizeEpisodeDoc(d.id, raw, animeMap.get(aId) || aId, seasonMap.get(sId) || null));
+    });
+    const allEpisodes: EpisodeItem[] = Array.from(episodeMap.values())
       .sort((a, b) => getPublishTimestamp(b) - getPublishTimestamp(a));
 
     let feat = allAnime.filter((a) => a.featured);
@@ -705,10 +738,10 @@ export async function getUnifiedCatalog(): Promise<UnifiedCatalog> {
     return catalog;
   } catch (err) {
     const formatted = formatDbError(err);
-    useAuthStore.getState().setDatabaseError(formatted);
+    // Requirement 6: If Firestore connection is unavailable, show "Unable to load latest data" instead of using stale deleted data.
+    const errorMsg = 'Unable to load latest data';
+    useAuthStore.getState().setDatabaseError(errorMsg);
     console.warn('[Firestore Error - getUnifiedCatalog]:', formatted);
-    const stale = getCachedData<UnifiedCatalog>(cacheKey, true);
-    if (stale) return stale;
     return {
       allAnime: [],
       featuredAnime: [],
@@ -739,37 +772,123 @@ export async function getTrendingAnime(): Promise<AnimeItem[]> {
 }
 
 export async function getNewDrops(): Promise<any[]> {
-  const cacheKey = 'new_drops';
-  const cached = getCachedData<any[]>(cacheKey);
-  if (cached && cached.length > 0) return cached;
+  if (!db) return [];
 
-  const catalog = await getUnifiedCatalog();
-  const now = Date.now();
-  return catalog.newDrops
-    .map((ep) => {
-      const animeObj = ep.anime;
-      const parentAnimeId = String(animeObj?.id || ep.animeId || '');
+  try {
+    // 1. Load data directly from Firestore every time
+    const [animeSnap, seasonsSnap, episodesSnap] = await Promise.all([
+      getDocs(collection(db, 'anime')),
+      getDocs(collection(db, 'seasons')),
+      getDocs(collection(db, 'episodes')),
+    ]);
+
+    const animeMap = new Map<string, any>();
+    animeSnap.docs.forEach((d) => {
+      animeMap.set(d.id, normalizeAnime(d.data(), d.id));
+    });
+
+    const seasonMap = new Map<string, any>();
+    seasonsSnap.docs.forEach((d) => {
+      const raw = d.data();
+      const aId = String(raw.animeId || raw.anime_id || '');
+      seasonMap.set(d.id, normalizeSeasonDoc(d.id, raw, animeMap.get(aId) || null));
+    });
+
+    const existingEpisodeIds = new Set<string>();
+    episodesSnap.docs.forEach((d) => existingEpisodeIds.add(d.id));
+
+    // 3. Remove any cached episode from localStorage or sessionStorage if it no longer exists in Firestore
+    if (typeof window !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('zk_persistent_episode_')) {
+            const epId = k.replace('zk_persistent_episode_', '');
+            if (!existingEpisodeIds.has(epId)) {
+              keysToRemove.push(k);
+            }
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+        const sessionKeysToRemove: string[] = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('zk_cache_episode_')) {
+            const epId = k.replace('zk_cache_episode_', '');
+            if (!existingEpisodeIds.has(epId)) {
+              sessionKeysToRemove.push(k);
+            }
+          }
+        }
+        sessionKeysToRemove.forEach((k) => sessionStorage.removeItem(k));
+      } catch {}
+    }
+
+    const rawEpisodes: any[] = episodesSnap.docs.map((d) => {
+      const raw = d.data();
+      return { id: d.id, ...raw };
+    });
+
+    const now = Date.now();
+    const animeLatestEpisodeMap = new Map<string, any>();
+
+    for (const ep of rawEpisodes) {
+      // 5. Filter out null, missing and unpublished episodes
+      if (!ep || !ep.id || ep.published !== true) continue;
+      
+      const animeId = String(ep.animeId || ep.anime_id || '');
+      const seasonId = String(ep.seasonId || ep.season_id || '');
+
+      // 6. Do not display orphan episodes whose anime or season no longer exists
+      const parentAnime = animeMap.get(animeId);
+      if (!parentAnime) continue;
+
+      if (seasonId) {
+        const parentSeason = seasonMap.get(seasonId);
+        if (!parentSeason) continue;
+      }
+
       const publishTs = getPublishTimestamp(ep);
       const isExpired = publishTs > 0 ? now - publishTs > NEW_DROPS_EXPIRY_MS : false;
-      return {
-        ...ep,
-        id: parentAnimeId || ep.id,
-        animeId: parentAnimeId,
+      if (isExpired) continue;
+
+      const normalizedEp = normalizeEpisodeDoc(ep.id, ep, parentAnime, seasonMap.get(seasonId) || null);
+      
+      const dropObj = {
+        ...normalizedEp,
+        id: parentAnime.id,
+        animeId: parentAnime.id,
         dropId: ep.id,
         episodeId: ep.id,
-        title: animeObj?.title || ep.title || 'Anime Series',
-        animeTitle: animeObj?.title || ep.title || 'Anime Series',
-        thumbnailUrl: ep.thumbnailUrl || animeObj?.posterUrl || '',
-        genres: Array.isArray(animeObj?.genres) ? animeObj.genres : [],
-        animeGenres: Array.isArray(animeObj?.genres) ? animeObj.genres : [],
-        contentType: animeObj?.contentType || animeObj?.type || 'TV Series',
-        type: animeObj?.type || animeObj?.contentType || 'TV Series',
-        releaseYear: animeObj?.releaseYear,
+        title: parentAnime.title || ep.title || 'Anime Series',
+        animeTitle: parentAnime.title || ep.title || 'Anime Series',
+        thumbnailUrl: ep.thumbnailUrl || parentAnime.posterUrl || '',
+        genres: Array.isArray(parentAnime.genres) ? parentAnime.genres : [],
+        animeGenres: Array.isArray(parentAnime.genres) ? parentAnime.genres : [],
+        contentType: parentAnime.contentType || parentAnime.type || 'TV Series',
+        type: parentAnime.type || parentAnime.contentType || 'TV Series',
+        releaseYear: parentAnime.releaseYear,
         publishTs,
-        isExpired,
       };
-    })
-    .filter((d) => !d.isExpired);
+
+      // 8. If no latest episode exists for an anime, don't show that anime in New Drops
+      const existingLatest = animeLatestEpisodeMap.get(parentAnime.id);
+      if (!existingLatest || publishTs > existingLatest.publishTs) {
+        animeLatestEpisodeMap.set(parentAnime.id, dropObj);
+      }
+    }
+
+    const finalDrops = Array.from(animeLatestEpisodeMap.values())
+      .sort((a, b) => (b.publishTs || 0) - (a.publishTs || 0))
+      .slice(0, 20);
+
+    return finalDrops;
+  } catch (err) {
+    console.warn('[Firestore Error - getNewDrops]:', err);
+    return [];
+  }
 }
 
 export async function getAnimeById(id: string): Promise<AnimeItem | null> {
