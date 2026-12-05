@@ -271,7 +271,49 @@ export async function signInWithGoogle(): Promise<User> {
   trackFirebaseAnalyticsEvent('login', { method: 'google' }).catch(() => {});
   retryFirestoreAfterLogin();
 
+  const cleanEmail = sanitizeString(fbUser.email || '', 150).trim().toLowerCase();
+  const isOwnerUser = isAuthorizedAdmin(cleanEmail);
+  const displayName = sanitizeString(fbUser.displayName || (cleanEmail ? cleanEmail.split('@')[0] : 'Anime Fan'), 120);
+  const resolvedPhoto = sanitizeUrl(fbUser.photoURL || '');
+  const role = isOwnerUser ? 'owner' : 'user';
+
   const defaultUser = createDefaultUserProfile(fbUser.uid, fbUser.email, fbUser.displayName, fbUser.photoURL);
+
+  if (db) {
+    try {
+      const userDocRef = doc(db, 'users', fbUser.uid);
+      const userSnap = await getDoc(userDocRef);
+      if (!userSnap.exists()) {
+        await setDoc(userDocRef, {
+          uid: fbUser.uid,
+          id: fbUser.uid,
+          email: cleanEmail,
+          name: displayName,
+          displayName,
+          full_name: displayName,
+          photoURL: resolvedPhoto,
+          profilePhoto: resolvedPhoto,
+          role,
+          isBanned: false,
+          isPremium: false,
+          premiumTier: 'free',
+          createdAt: Date.now(),
+          lastLogin: new Date().toISOString(),
+          settings: DEFAULT_USER_SETTINGS,
+        });
+      } else {
+        await updateDoc(userDocRef, {
+          lastLogin: new Date().toISOString(),
+          email: cleanEmail,
+          displayName,
+          photoURL: resolvedPhoto,
+          role: isOwnerUser ? 'owner' : (userSnap.data()?.role || role),
+        });
+      }
+    } catch (e) {
+      console.warn('[Firestore User Doc Create Warning]:', e);
+    }
+  }
 
   loadUserProfileFromFirestore(fbUser.uid, fbUser.email, fbUser.displayName, fbUser.photoURL)
     .then((resolved) => {
