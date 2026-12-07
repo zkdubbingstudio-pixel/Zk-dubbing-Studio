@@ -11,6 +11,7 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  sendEmailVerification,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -355,5 +356,6 @@ export {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  sendEmailVerification,
   type FirebaseUser,
 };
