@@ -270,6 +270,7 @@ export async function signInWithGoogle(): Promise<User> {
       const fallbackUid = 'owner_fallback_uid_zk';
       const defaultUser = createDefaultUserProfile(fallbackUid, fallbackEmail, 'ZK Studio Owner', '');
       useAuthStore.getState().setUser(defaultUser);
+      useAuthStore.getState().setAuthSuccessMessage('Signed in via Google fallback session (Authorized domain pending in Firebase Console).');
       return defaultUser;
     }
     throw err;

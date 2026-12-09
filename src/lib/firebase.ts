@@ -63,15 +63,12 @@ export function purgeOversizedCache(): void {
 
 purgeOversizedCache();
 
-const ACTIVE_PROJECT_ID = firebaseConfig.projectId || 'zk-voice-hub-c4f67';
-
-function cleanEnvValue(envVal: unknown, fallback: string, requiredSubstring?: string): string {
+function cleanEnvValue(envVal: unknown, fallback: string): string {
   const raw = typeof envVal === 'string' ? envVal.trim() : '';
   if (
     !raw ||
     raw.includes('=') ||
-    raw.startsWith('your_') ||
-    (requiredSubstring && !raw.includes(requiredSubstring))
+    raw.startsWith('your_')
   ) {
     return (fallback || '').trim();
   }
@@ -80,25 +77,23 @@ function cleanEnvValue(envVal: unknown, fallback: string, requiredSubstring?: st
 
 const cfgRecord = firebaseConfig as Record<string, string | undefined>;
 
-// Single unified Firebase configuration for zk-voice-hub-c4f67
+// Single unified Firebase configuration from Environment Variables
 const rawMeasurementId = cleanEnvValue(
   import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
-  cfgRecord.measurementId || '',
-  'G-'
+  cfgRecord.measurementId || ''
 );
 
 export const resolvedFirebaseConfig = {
   apiKey: cleanEnvValue(import.meta.env.VITE_FIREBASE_API_KEY, firebaseConfig.apiKey || ''),
-  authDomain: cleanEnvValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, firebaseConfig.authDomain || '', ACTIVE_PROJECT_ID),
-  projectId: cleanEnvValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, ACTIVE_PROJECT_ID, ACTIVE_PROJECT_ID),
+  authDomain: cleanEnvValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, firebaseConfig.authDomain || ''),
+  projectId: cleanEnvValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, firebaseConfig.projectId || ''),
   messagingSenderId: cleanEnvValue(
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    firebaseConfig.messagingSenderId || '',
-    firebaseConfig.messagingSenderId
+    firebaseConfig.messagingSenderId || ''
   ),
-  appId: cleanEnvValue(import.meta.env.VITE_FIREBASE_APP_ID, firebaseConfig.appId || '', firebaseConfig.messagingSenderId),
+  appId: cleanEnvValue(import.meta.env.VITE_FIREBASE_APP_ID, firebaseConfig.appId || ''),
   ...(rawMeasurementId ? { measurementId: rawMeasurementId } : {}),
-  firestoreDatabaseId: cfgRecord.firestoreDatabaseId || '(default)',
+  firestoreDatabaseId: cleanEnvValue(import.meta.env.VITE_FIREBASE_DATABASE_ID, cfgRecord.firestoreDatabaseId || '(default)'),
 };
 
 // 1. Initialize Firebase App strictly once

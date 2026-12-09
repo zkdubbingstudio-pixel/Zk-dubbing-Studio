@@ -14,52 +14,106 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Anime collection: Public read, Admin write
+    // 1. anime: Public Read, Admin Write
     match /anime/{animeId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Seasons collection: Public read, Admin write
+    // 2. seasons: Public Read, Admin Write
     match /seasons/{seasonId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Episodes collection: Public read, Admin write
+    // 3. episodes: Public Read, Admin Write
     match /episodes/{episodeId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Users collection: PII isolation - users can access only their own profile, admin can access all
+    // 4. users: User Only (own profile) or Admin
     match /users/{userId} {
       allow read, write: if isOwner(userId) || isAdmin();
     }
 
-    // Watch History collection: User owned
+    // 5. settings: Public Read, Admin Write
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 6. adminSettings: Public Read, Admin Write
+    match /adminSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 7. watchHistory: User Only
     match /watchHistory/{historyId} {
       allow read, write: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid || isAdmin());
     }
 
-    // Favorites collection: User owned
+    // 8. favorites: User Only
     match /favorites/{favId} {
       allow read, write: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid || isAdmin());
     }
 
-    // Watchlist collection: User owned
+    // 9. watchlist: User Only
     match /watchlist/{watchId} {
       allow read, write: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid || isAdmin());
     }
 
-    // Admin Logs and settings: Admin only
+    // 10. analytics_events: Public Create, Admin Read/Write
+    match /analytics_events/{eventId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // 11. live_visitors: Public Write (Visitor telemetry), Admin Read/Delete
+    match /live_visitors/{visitorId} {
+      allow write: if true;
+      allow read, delete: if isAdmin();
+    }
+
+    // 12. admin_notifications: Admin Only
+    match /admin_notifications/{notifId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 13. adminLogs: Admin Only
     match /adminLogs/{logId} {
       allow read, write: if isAdmin();
     }
 
-    match /adminSettings/{settingId} {
+    // 14. comments: Public Read, Signed-In Create, Owner/Admin Update/Delete
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // 15. banners: Public Read, Admin Write
+    match /banners/{bannerId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // 16. notifications: Public Read, Admin Write
+    match /notifications/{notifId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 17. premiumPlans: Public Read, Admin Write
+    match /premiumPlans/{planId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 18. test: Connection health check (Public Read/Write)
+    match /test/{docId} {
+      allow read, write: if true;
     }
 
     // Default deny-all safety net

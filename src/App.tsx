@@ -8,6 +8,7 @@ import { useAuthStore } from './store/authStore';
 import { auth, onAuthStateChanged, testConnection } from './lib/firebase';
 import { isAuthorizedAdmin, loadUserProfileFromFirestore } from './lib/authService';
 
+import ErrorBoundary from './components/ErrorBoundary';
 import RootLayout from './layouts/RootLayout';
 import AdminLayout from './layouts/AdminLayout';
 
@@ -118,8 +119,9 @@ export default function App() {
   }, [setUser, setFirebaseUser, setLoading, setAuthError, setDatabaseError]);
 
   return (
-    <BrowserRouter>
-      <Suspense fallback={<PageFallback />}>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           {/* Main User Routes - Open directly to all visitors without signing in */}
           <Route path="/" element={<RootLayout />}>
@@ -155,5 +157,6 @@ export default function App() {
         </Routes>
       </Suspense>
     </BrowserRouter>
+  </ErrorBoundary>
   );
 }
